@@ -1,0 +1,157 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 540" width="980" height="540" role="img" aria-label="Benchmark real en Apple M5: My-Voice TinyASRSwift vs Apple SFSpeechRecognizer y prueba de estrés de 73 minutos">
+  <defs>
+    <style>
+      .led-pulse {
+        animation: ledPulse 2.4s ease-in-out infinite;
+      }
+      .bar-glow {
+        animation: barPulse 3.2s ease-in-out infinite;
+      }
+      .stress-border {
+        animation: borderBreath 3.6s ease-in-out infinite;
+      }
+      @keyframes ledPulse {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.35; }
+      }
+      @keyframes barPulse {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.84; }
+      }
+      @keyframes borderBreath {
+        0%, 100% { stroke-opacity: 0.55; }
+        50% { stroke-opacity: 0.92; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .led-pulse, .bar-glow, .stress-border { animation: none; }
+      }
+    </style>
+
+    <linearGradient id="bgChart" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#141518"/>
+      <stop offset="100%" stop-color="#0E0F11"/>
+    </linearGradient>
+
+    <linearGradient id="vermilionBar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#E84A27"/>
+      <stop offset="100%" stop-color="#F57356"/>
+    </linearGradient>
+
+    <linearGradient id="cardSurface" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1D1E22"/>
+      <stop offset="100%" stop-color="#17181B"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Chassis -->
+  <rect width="980" height="540" rx="16" fill="url(#bgChart)" stroke="#2A2C31" stroke-width="1.2"/>
+
+  <!-- Header -->
+  <g font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue', sans-serif">
+    <circle cx="44" cy="36" r="4.5" fill="#E84A27" class="led-pulse"/>
+    <text x="58" y="40" font-size="11" font-weight="700" letter-spacing="0.9" font-family="'SF Mono', ui-monospace, monospace" fill="#E84A27">BENCHMARK REAL · APPLE M5 · 4 P-CORES</text>
+
+    <text x="34" y="68" font-size="21" font-weight="700" letter-spacing="-0.4" fill="#F4F2ED">Audios reales de WhatsApp vs. Apple SFSpeechRecognizer</text>
+    <text x="34" y="88" font-size="12" fill="#8E9098">Tiempo total en segundos (menor es mejor) · incluye decodificación FFmpeg en .opus y .ogg</text>
+
+    <!-- Legend -->
+    <g font-size="11.5">
+      <rect x="678" y="31" width="11" height="11" rx="2.5" fill="#E84A27"/>
+      <text x="696" y="41" fill="#F4F2ED" font-weight="600">My-Voice / TinyASRSwift (INT4)</text>
+      <rect x="678" y="51" width="11" height="11" rx="2.5" fill="#4C505B"/>
+      <text x="696" y="61" fill="#9A9CA3">Apple SFSpeechRecognizer</text>
+    </g>
+  </g>
+
+  <line x1="34" y1="104" x2="946" y2="104" stroke="#24262B"/>
+
+  <!-- Subtle vertical gridlines (0s to 15s -> x0=238, 43px/s) -->
+  <g stroke="#222429" stroke-dasharray="2,4">
+    <line x1="238" y1="114" x2="238" y2="342"/>
+    <line x1="453" y1="114" x2="453" y2="342"/>
+    <line x1="668" y1="114" x2="668" y2="342"/>
+    <line x1="883" y1="114" x2="883" y2="342"/>
+  </g>
+  <g font-family="'SF Mono', ui-monospace, monospace" font-size="10" fill="#6F727A" text-anchor="middle">
+    <text x="238" y="357">0.0s</text>
+    <text x="453" y="357">5.0s</text>
+    <text x="668" y="357">10.0s</text>
+    <text x="883" y="357">15.0s</text>
+  </g>
+
+  <!-- 5 Real WhatsApp Audio Rows -->
+  <g font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, sans-serif">
+    <!-- Row 1 -->
+    <text x="34" y="136" font-size="12.5" font-weight="600" fill="#F4F2ED">Nota .m4a (16.7 s)</text>
+    <text x="34" y="152" font-size="10" font-family="'SF Mono', ui-monospace, monospace" fill="#C8B89D">113.0× realtime · AAC</text>
+    <rect x="238" y="122" width="10" height="13" rx="3" fill="url(#vermilionBar)" class="bar-glow"/>
+    <text x="256" y="132" font-size="11.5" font-weight="700" font-family="'SF Mono', ui-monospace, monospace" fill="#F4F2ED">0.20s <tspan fill="#E84A27">4.2× más rápido</tspan></text>
+    <rect x="238" y="139" width="36" height="11" rx="3" fill="#4C505B"/>
+    <text x="282" y="148" font-size="10.5" font-family="'SF Mono', ui-monospace, monospace" fill="#9A9CA3">0.84s</text>
+
+    <!-- Row 2 -->
+    <text x="34" y="182" font-size="12.5" font-weight="600" fill="#F4F2ED">Audio .mp3 (25.6 s)</text>
+    <text x="34" y="198" font-size="10" font-family="'SF Mono', ui-monospace, monospace" fill="#C8B89D">80.5× realtime · MP3</text>
+    <rect x="238" y="168" width="17" height="13" rx="3" fill="url(#vermilionBar)" class="bar-glow"/>
+    <text x="263" y="178" font-size="11.5" font-weight="700" font-family="'SF Mono', ui-monospace, monospace" fill="#F4F2ED">0.38s <tspan fill="#E84A27">2.2× más rápido</tspan> <tspan fill="#9A9CA3" font-weight="400">· completo con ¿...?</tspan></text>
+    <rect x="238" y="185" width="36" height="11" rx="3" fill="#4C505B"/>
+    <text x="282" y="194" font-size="10.5" font-family="'SF Mono', ui-monospace, monospace" fill="#9A9CA3">0.84s · perdió primeros 9 s</text>
+
+    <!-- Row 3 -->
+    <text x="34" y="228" font-size="12.5" font-weight="600" fill="#F4F2ED">Voz .opus (26.5 s)</text>
+    <text x="34" y="244" font-size="10" font-family="'SF Mono', ui-monospace, monospace" fill="#C8B89D">81.2× realtime · Opus</text>
+    <rect x="238" y="214" width="18" height="13" rx="3" fill="url(#vermilionBar)" class="bar-glow"/>
+    <text x="264" y="224" font-size="11.5" font-weight="700" font-family="'SF Mono', ui-monospace, monospace" fill="#F4F2ED">0.41s <tspan fill="#E84A27">7.1× más rápido</tspan> <tspan fill="#9A9CA3" font-weight="400">· 297 chars íntegros</tspan></text>
+    <rect x="238" y="231" width="125" height="11" rx="3" fill="#4C505B"/>
+    <text x="371" y="240" font-size="10.5" font-family="'SF Mono', ui-monospace, monospace" fill="#9A9CA3">2.90s · cortó inicio (81 chars)</text>
+
+    <!-- Row 4 -->
+    <text x="34" y="274" font-size="12.5" font-weight="600" fill="#F4F2ED">PTT .ogg (42.9 s)</text>
+    <text x="34" y="290" font-size="10" font-family="'SF Mono', ui-monospace, monospace" fill="#C8B89D">86.8× realtime · Opus</text>
+    <rect x="238" y="260" width="26" height="13" rx="3" fill="url(#vermilionBar)" class="bar-glow"/>
+    <text x="272" y="270" font-size="11.5" font-weight="700" font-family="'SF Mono', ui-monospace, monospace" fill="#F4F2ED">0.60s <tspan fill="#E84A27">3.1× más rápido</tspan> <tspan fill="#9A9CA3" font-weight="400">· 638 chars + párrafos</tspan></text>
+    <rect x="238" y="277" width="80" height="11" rx="3" fill="#4C505B"/>
+    <text x="326" y="286" font-size="10.5" font-family="'SF Mono', ui-monospace, monospace" fill="#9A9CA3">1.85s · perdió 1.ª mitad</text>
+
+    <!-- Row 5 -->
+    <text x="34" y="320" font-size="12.5" font-weight="600" fill="#F4F2ED">Audio largo (3m 28s)</text>
+    <text x="34" y="336" font-size="10" font-family="'SF Mono', ui-monospace, monospace" fill="#C8B89D">63.2× realtime · Opus</text>
+    <rect x="238" y="306" width="158" height="13" rx="3" fill="url(#vermilionBar)" class="bar-glow"/>
+    <text x="404" y="316" font-size="11.5" font-weight="700" font-family="'SF Mono', ui-monospace, monospace" fill="#F4F2ED">3.68s <tspan fill="#E84A27">4.0× más rápido</tspan> <tspan fill="#9A9CA3" font-weight="400">· 2,784 chars</tspan></text>
+    <rect x="238" y="323" width="631" height="11" rx="3" fill="#4C505B"/>
+    <text x="877" y="332" font-size="10.5" font-family="'SF Mono', ui-monospace, monospace" fill="#9A9CA3">14.67s</text>
+  </g>
+
+  <!-- Stress Test Callout: 73-minute 354.6 MB Lecture Video -->
+  <g transform="translate(34, 374)" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, sans-serif">
+    <rect width="912" height="68" rx="11" fill="url(#cardSurface)" stroke="#E84A27" stroke-width="1.2" class="stress-border"/>
+    <rect x="14" y="14" width="112" height="20" rx="5" fill="#E84A27" fill-opacity="0.18"/>
+    <text x="70" y="28" text-anchor="middle" font-size="10" font-weight="700" font-family="'SF Mono', ui-monospace, monospace" fill="#E84A27">STRESS TEST</text>
+
+    <text x="138" y="28" font-size="13.5" font-weight="700" fill="#F4F2ED">Video MP4 de clase completa (354.6 MB · 1 h 13 min 03 s)</text>
+    <text x="14" y="52" font-size="11.5" font-family="'SF Mono', ui-monospace, monospace" fill="#C8B89D">11,494 palabras · 228 párrafos · 68.4 KB .txt · 479 MiB RSS pico · 0 swaps</text>
+
+    <!-- Right big telemetry readout -->
+    <text x="894" y="34" text-anchor="end" font-size="22" font-weight="800" font-family="'SF Mono', ui-monospace, monospace" fill="#E84A27">66.7s</text>
+    <text x="894" y="53" text-anchor="end" font-size="11" font-weight="600" font-family="'SF Mono', ui-monospace, monospace" fill="#F4F2ED">65.7× realtime</text>
+  </g>
+
+  <!-- Bottom 4 Hardware Spec KPI Cards -->
+  <g transform="translate(34, 456)" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, sans-serif">
+    <rect x="0" y="0" width="218" height="62" rx="10" fill="url(#cardSurface)" stroke="#2A2C31"/>
+    <text x="16" y="27" font-size="18" font-weight="700" font-family="'SF Mono', ui-monospace, monospace" fill="#F4F2ED">2.0 MB</text>
+    <text x="16" y="47" font-size="11" fill="#8E9098">Binario Release MyVoice.app</text>
+
+    <rect x="232" y="0" width="218" height="62" rx="10" fill="url(#cardSurface)" stroke="#2A2C31"/>
+    <text x="248" y="27" font-size="18" font-weight="700" font-family="'SF Mono', ui-monospace, monospace" fill="#C8B89D">35 MB</text>
+    <text x="248" y="47" font-size="11" fill="#8E9098">Modelo INT4 (ES · EN · IT · PT)</text>
+
+    <rect x="464" y="0" width="218" height="62" rx="10" fill="url(#cardSurface)" stroke="#2A2C31"/>
+    <text x="480" y="27" font-size="18" font-weight="700" font-family="'SF Mono', ui-monospace, monospace" fill="#E84A27">191 ms</text>
+    <text x="480" y="47" font-size="11" fill="#8E9098">Carga en frío · 0 MB en reposo</text>
+
+    <rect x="696" y="0" width="216" height="62" rx="10" fill="url(#cardSurface)" stroke="#2A2C31"/>
+    <text x="712" y="27" font-size="18" font-weight="700" font-family="'SF Mono', ui-monospace, monospace" fill="#F4F2ED">100% LOCAL</text>
+    <text x="712" y="47" font-size="11" fill="#8E9098">Apache-2.0 · macOS 13+ ARM64</text>
+  </g>
+</svg>

@@ -1,0 +1,128 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 374" width="980" height="374" role="img" aria-label="Arquitectura del monorepo My-Voice: Rust SIMD, TinyASRSwift y apps nativas macOS">
+  <defs>
+    <style>
+      .wire-flow {
+        stroke-dasharray: 5 5;
+        animation: wireFlow 1.6s linear infinite;
+      }
+      .led-pulse {
+        animation: ledPulse 2.4s ease-in-out infinite;
+      }
+      @keyframes wireFlow {
+        from { stroke-dashoffset: 20; }
+        to { stroke-dashoffset: 0; }
+      }
+      @keyframes ledPulse {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.42; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .wire-flow, .led-pulse { animation: none; }
+      }
+    </style>
+
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#141518"/>
+      <stop offset="100%" stop-color="#0E0F11"/>
+    </linearGradient>
+
+    <linearGradient id="cardGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1D1E22"/>
+      <stop offset="100%" stop-color="#17181B"/>
+    </linearGradient>
+
+    <marker id="vermilionArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#E84A27"/>
+    </marker>
+    <marker id="sandArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#C8B89D"/>
+    </marker>
+  </defs>
+
+  <!-- Chassis -->
+  <rect width="980" height="374" rx="16" fill="url(#bgGrad)" stroke="#2A2C31" stroke-width="1.2"/>
+
+  <!-- Top Hardware Header Strip -->
+  <g font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue', sans-serif">
+    <circle cx="44" cy="36" r="4.5" fill="#E84A27" class="led-pulse"/>
+    <text x="58" y="40" font-size="11" font-weight="700" letter-spacing="0.9" font-family="'SF Mono', ui-monospace, monospace" fill="#E84A27">ARQUITECTURA · MONOREPO SWIFT 6</text>
+
+    <text x="34" y="68" font-size="21" font-weight="700" letter-spacing="-0.4" fill="#F4F2ED">Un solo motor nativo compartido, cero dependencias de nube</text>
+
+    <!-- Right badge pill -->
+    <rect x="752" y="26" width="194" height="24" rx="12" fill="#1D1E22" stroke="#2F3137"/>
+    <text x="849" y="42" text-anchor="middle" font-size="10.5" font-weight="600" font-family="'SF Mono', ui-monospace, monospace" fill="#C8B89D">CERO unsafeFlags · ARM64</text>
+  </g>
+
+  <line x1="34" y1="86" x2="946" y2="86" stroke="#24262B"/>
+
+  <!-- Col 1: Native Rust + C -->
+  <g transform="translate(34, 104)" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, sans-serif">
+    <rect width="240" height="240" rx="12" fill="url(#cardGrad)" stroke="#2E3036"/>
+    <text x="16" y="26" font-size="10.5" font-weight="700" letter-spacing="0.6" font-family="'SF Mono', ui-monospace, monospace" fill="#E84A27">01 · NÚCLEO NATIVO</text>
+    <text x="16" y="44" font-size="11.5" fill="#9A9CA3">CTinyASR.xcframework</text>
+
+    <rect x="14" y="58" width="212" height="46" rx="8" fill="#111215" stroke="#27292E"/>
+    <text x="24" y="77" font-size="11.5" font-weight="600" fill="#F4F2ED">libtinyasr.a (SIMD Rust)</text>
+    <text x="24" y="94" font-size="10" fill="#8E9098">Zipformer INT4 · Silero VAD · tinylid</text>
+
+    <rect x="14" y="112" width="212" height="46" rx="8" fill="#111215" stroke="#27292E"/>
+    <text x="24" y="131" font-size="11.5" font-weight="600" fill="#F4F2ED">CTinyASRBridge (C11)</text>
+    <text x="24" y="148" font-size="10" fill="#8E9098">Apple GCD P-cores · reloj monotónico</text>
+
+    <rect x="14" y="166" width="212" height="60" rx="8" fill="#111215" stroke="#C8B89D" stroke-opacity="0.38"/>
+    <text x="24" y="185" font-size="11" font-weight="600" fill="#C8B89D">Almacén compartido (~42 MB)</text>
+    <text x="24" y="202" font-size="9.5" font-family="'SF Mono', ui-monospace, monospace" fill="#8E9098">~/Library/Application Support/</text>
+    <text x="24" y="216" font-size="9.5" font-family="'SF Mono', ui-monospace, monospace" fill="#8E9098">TinyASR/models/*.tzf</text>
+  </g>
+
+  <!-- Animated Connector 1 -> 2 -->
+  <line x1="276" y1="224" x2="314" y2="224" stroke="#363940" stroke-width="2"/>
+  <line x1="276" y1="224" x2="314" y2="224" stroke="#E84A27" stroke-width="2" class="wire-flow" marker-end="url(#vermilionArrow)"/>
+
+  <!-- Col 2: TinyASRSwift -->
+  <g transform="translate(318, 104)" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, sans-serif">
+    <rect width="268" height="240" rx="12" fill="url(#cardGrad)" stroke="#2E3036"/>
+    <text x="16" y="26" font-size="10.5" font-weight="700" letter-spacing="0.6" font-family="'SF Mono', ui-monospace, monospace" fill="#C8B89D">02 · PAQUETE SWIFT 6</text>
+    <text x="16" y="44" font-size="11.5" fill="#9A9CA3">TinyASRSwift · Sendable estricto</text>
+
+    <rect x="14" y="58" width="240" height="36" rx="8" fill="#111215" stroke="#27292E"/>
+    <text x="24" y="80" font-size="11.5" font-family="'SF Mono', ui-monospace, monospace" fill="#F4F2ED">TinyASRModel · ModelStore</text>
+
+    <rect x="14" y="101" width="240" height="36" rx="8" fill="#111215" stroke="#27292E"/>
+    <text x="24" y="123" font-size="11.5" font-family="'SF Mono', ui-monospace, monospace" fill="#F4F2ED">TinyASRSession (Streaming)</text>
+
+    <rect x="14" y="144" width="240" height="36" rx="8" fill="#111215" stroke="#27292E"/>
+    <text x="24" y="166" font-size="11.5" font-family="'SF Mono', ui-monospace, monospace" fill="#F4F2ED">TinyASRFileTranscriber</text>
+
+    <rect x="14" y="187" width="240" height="39" rx="8" fill="#111215" stroke="#27292E"/>
+    <text x="24" y="205" font-size="11" font-family="'SF Mono', ui-monospace, monospace" fill="#F4F2ED">LanguageDetector · SRT</text>
+    <text x="24" y="220" font-size="9.5" fill="#8E9098">AVAudioFile + FFmpeg (.opus/.mp4)</text>
+  </g>
+
+  <!-- Animated Connectors 2 -> 3 & 4 -->
+  <path d="M 588 180 L 626 180" stroke="#363940" stroke-width="2" fill="none"/>
+  <path d="M 588 180 L 626 180" stroke="#E84A27" stroke-width="2" fill="none" class="wire-flow" marker-end="url(#vermilionArrow)"/>
+
+  <path d="M 588 298 L 626 298" stroke="#363940" stroke-width="2" fill="none"/>
+  <path d="M 588 298 L 626 298" stroke="#C8B89D" stroke-width="2" fill="none" class="wire-flow" marker-end="url(#sandArrow)"/>
+
+  <!-- Col 3 Top: MyVoice.app -->
+  <g transform="translate(630, 104)" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, sans-serif">
+    <rect width="316" height="142" rx="12" fill="url(#cardGrad)" stroke="#E84A27" stroke-opacity="0.55"/>
+    <text x="16" y="25" font-size="10.5" font-weight="700" letter-spacing="0.6" font-family="'SF Mono', ui-monospace, monospace" fill="#E84A27">03 · MYVOICE.APP (2.0 MB)</text>
+    <text x="16" y="47" font-size="11.5" fill="#F4F2ED">• 5 activadores: ⌘+⌘ · ⌥+⌥ · ⌥×2 · Hold ⌥</text>
+    <text x="16" y="67" font-size="11.5" fill="#F4F2ED">• CoreAudio 80 Hz HPF · Anti-Bluetooth HFP</text>
+    <text x="16" y="87" font-size="11.5" fill="#F4F2ED">• AX CaretContext · espaciado automático</text>
+    <text x="16" y="107" font-size="11.5" fill="#F4F2ED">• HUD flotante · rotación en pausas largas</text>
+    <text x="16" y="127" font-size="10.5" fill="#9A9CA3">• Destinos extensibles (Cursor macOS / TV)</text>
+  </g>
+
+  <!-- Col 3 Bottom: MandaLemon / Other Apps -->
+  <g transform="translate(630, 256)" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, sans-serif">
+    <rect width="316" height="88" rx="12" fill="url(#cardGrad)" stroke="#C8B89D" stroke-opacity="0.45"/>
+    <text x="16" y="25" font-size="10.5" font-weight="700" letter-spacing="0.6" font-family="'SF Mono', ui-monospace, monospace" fill="#C8B89D">04 · MANDALEMON / TUS APPS</text>
+    <text x="16" y="48" font-size="11.5" fill="#F4F2ED">• Clases de 1+ hora, WhatsApp .opus y .srt</text>
+    <text x="16" y="69" font-size="11.5" fill="#F4F2ED">• CLI y MCP offline sin permisos TCC de voz</text>
+  </g>
+</svg>
