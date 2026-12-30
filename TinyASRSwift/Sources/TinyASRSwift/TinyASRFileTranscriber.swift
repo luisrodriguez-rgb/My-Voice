@@ -344,7 +344,7 @@ public enum TinyASRAudioDecoder {
         let process = Process()
         process.executableURL = ffmpegURL
         process.arguments = [
-            "-hide_banner", "-nostats", "-loglevel", "error",
+            "-nostdin", "-hide_banner", "-nostats", "-loglevel", "error",
             "-i", url.path,
             "-vn", "-ar", "\(tinyASRSampleRate)", "-ac", "1",
             "-f", "f32le", "pipe:1"
@@ -352,6 +352,7 @@ public enum TinyASRAudioDecoder {
 
         let stdoutPipe = Pipe()
         let stderrPipe = Pipe()
+        process.standardInput = FileHandle.nullDevice
         process.standardOutput = stdoutPipe
         process.standardError = stderrPipe
 
