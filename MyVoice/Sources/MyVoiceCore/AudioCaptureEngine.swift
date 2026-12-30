@@ -1,5 +1,7 @@
-import Foundation
+import AudioToolbox
 import AVFoundation
+import CoreAudio
+import Foundation
 import TinyASRSwift
 
 /// Captures live microphone audio with `AVAudioEngine` and converts it on a serial queue
@@ -49,13 +51,29 @@ public final class AudioCaptureEngine: @unchecked Sendable {
 
     public init() {}
 
-    /// Starts capturing from the current default macOS input device and delivers 16 kHz mono chunks on `convertQueue`.
-    public func start(onChunk: @escaping @Sendable (Chunk) -> Void) throws {
+    /// Starts capturing from `preferredDeviceID` (or the default macOS input device when `nil`)
+    /// and delivers 16 kHz mono chunks on `convertQueue`.
+    public func start(
+        preferredDeviceID: AudioDeviceID? = nil,
+        onChunk: @escaping @Sendable (Chunk) -> Void
+    ) throws {
         let alreadyRunning = stateLock.withLock { isRunning }
         if alreadyRunning { return }
 
         let freshEngine = AVAudioEngine()
         let inputNode = freshEngine.inputNode
+
+        if var deviceID = preferredDeviceID, deviceID != 0, let audioUnit = inputNode.audioUnit {
+            _ = AudioUnitSetProperty(
+                audioUnit,
+                kAudioOutputUnitProperty_CurrentDevice,
+                kAudioUnitScope_Global,
+                0,
+                &deviceID,
+                UInt32(MemoryLayout<AudioDeviceID>.size)
+            )
+        }
+
         let hwFormat = inputNode.outputFormat(forBus: 0)
         guard hwFormat.sampleRate > 0, hwFormat.channelCount > 0 else {
             throw CaptureError.invalidInputFormat

@@ -50,6 +50,7 @@ public final class DictationCoordinator: @unchecked Sendable {
     private var activeSession: TinyASRSession?
     private var rotatedSegments: [String] = []
     private var activeSettings: DictationSettings
+    private var activeLiveContext: LiveCaretContext?
     private var idleTimer: DispatchWorkItem?
     private var totalElapsedSeconds: Double = 0
     private var isListening = false
@@ -80,19 +81,23 @@ public final class DictationCoordinator: @unchecked Sendable {
     }
 
     /// Starts a live recognition session (loading the model if needed).
-    public func beginSession(completion: @escaping @Sendable (Result<Void, Error>) -> Void) {
+    public func beginSession(
+        liveContext: LiveCaretContext? = nil,
+        completion: @escaping @Sendable (Result<Void, Error>) -> Void
+    ) {
         workQueue.async { [weak self] in
             guard let self else { return }
             self.cancelIdleUnload()
             let settings = self.settingsStore.current
             self.activeSettings = settings
+            self.activeLiveContext = liveContext
 
             do {
                 if self.loadedModel == nil || self.loadedPackName != settings.modelPackName {
                     self.emit(DictationSnapshot(phase: .loadingModel, language: settings.language))
                 }
                 let model = try self.ensureModelLoaded(for: settings)
-                let session = try self.makeSession(model: model, settings: settings)
+                let session = try self.makeSession(model: model, settings: settings, liveContext: liveContext)
                 self.activeSession = session
                 self.rotatedSegments.removeAll(keepingCapacity: true)
                 self.totalElapsedSeconds = 0
@@ -141,7 +146,7 @@ public final class DictationCoordinator: @unchecked Sendable {
                     if !segment.isEmpty {
                         self.rotatedSegments.append(segment)
                     }
-                    if let next = try? self.makeSession(model: model, settings: self.activeSettings) {
+                    if let next = try? self.makeSession(model: model, settings: self.activeSettings, liveContext: self.activeLiveContext) {
                         self.activeSession = next
                     }
                 }
@@ -238,7 +243,11 @@ public final class DictationCoordinator: @unchecked Sendable {
         return model
     }
 
-    private func makeSession(model: TinyASRModel, settings: DictationSettings) throws -> TinyASRSession {
+    private func makeSession(
+        model: TinyASRModel,
+        settings: DictationSettings,
+        liveContext: LiveCaretContext?
+    ) throws -> TinyASRSession {
         let lang = model.languages.contains(settings.language) ? settings.language : (model.languages.first ?? settings.language)
         return try TinyASRSession(
             model: model,
@@ -246,7 +255,7 @@ public final class DictationCoordinator: @unchecked Sendable {
             options: TinyASRSession.Options(
                 beam: settings.beamWidth,
                 lowCPU: false,
-                context: settings.buildContext()
+                context: settings.buildContext(live: liveContext)
             )
         )
     }
