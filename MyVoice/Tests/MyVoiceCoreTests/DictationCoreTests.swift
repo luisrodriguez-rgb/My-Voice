@@ -58,6 +58,51 @@ struct DictationCoreTests {
         #expect(history.items.map(\.text) == ["Cuatro", "Dos", "Tres"])
     }
 
+    @Test("CaretSpacingLogic prepends leading space only when needed and merges live context")
+    func caretSpacingAndMergedContext() {
+        #expect(CaretSpacingLogic.applyLeadingSpace(to: "Esto es", charBeforeCaret: "E") == " Esto es")
+        #expect(CaretSpacingLogic.applyLeadingSpace(to: "Esto es", charBeforeCaret: ".") == " Esto es")
+        #expect(CaretSpacingLogic.applyLeadingSpace(to: "Esto es", charBeforeCaret: " ") == "Esto es")
+        #expect(CaretSpacingLogic.applyLeadingSpace(to: "Esto es", charBeforeCaret: "\n") == "Esto es")
+        #expect(CaretSpacingLogic.applyLeadingSpace(to: "Esto es", charBeforeCaret: "(") == "Esto es")
+        #expect(CaretSpacingLogic.applyLeadingSpace(to: ", claro", charBeforeCaret: "a") == ", claro")
+        #expect(CaretSpacingLogic.applyLeadingSpace(to: "Hola", charBeforeCaret: nil) == "Hola")
+
+        let ctx = CaretSpacingLogic.buildMergedContext(
+            dictionary: ["My-Voice", "MandaLemon"],
+            windowTitle: "My-WSP — TextInserter.swift",
+            textBeforeCaret: "Revisando Cajibío Ortega en el contrato"
+        )
+        #expect(ctx?.title == "My-Voice, MandaLemon")
+        #expect(ctx?.description == "My-WSP — TextInserter.swift")
+        #expect(ctx?.caption == "Revisando Cajibío Ortega en el contrato")
+
+        let noDictCtx = CaretSpacingLogic.buildMergedContext(
+            dictionary: [],
+            windowTitle: "WhatsApp",
+            textBeforeCaret: "Hola Juan"
+        )
+        #expect(noDictCtx?.title == "WhatsApp")
+        #expect(noDictCtx?.description == "Hola Juan")
+    }
+
+    @Test("MicrophoneCatalog avoids Bluetooth HFP by default and honors explicit selection")
+    func microphoneSelectionRules() {
+        let builtIn = MicrophoneDevice(id: 10, uid: "builtin-mic", name: "MacBook Air Microphone", isBuiltIn: true, isBluetooth: false, isSystemDefault: false)
+        let airpods = MicrophoneDevice(id: 20, uid: "airpods-bt", name: "AirPods Pro", isBuiltIn: false, isBluetooth: true, isSystemDefault: true)
+        let usbMic = MicrophoneDevice(id: 30, uid: "usb-mic", name: "Shure MV7", isBuiltIn: false, isBluetooth: false, isSystemDefault: false)
+        let all = [builtIn, airpods, usbMic]
+
+        // Automatic + avoidBluetooth=true -> picks built-in Mac mic over AirPods HFP
+        #expect(MicrophoneCatalog.selectDevice(from: all, preferredUID: nil, avoidBluetooth: true)?.uid == "builtin-mic")
+        // Automatic + avoidBluetooth=false -> respects system default (AirPods)
+        #expect(MicrophoneCatalog.selectDevice(from: all, preferredUID: nil, avoidBluetooth: false)?.uid == "airpods-bt")
+        // Explicit user choice always wins when connected
+        #expect(MicrophoneCatalog.selectDevice(from: all, preferredUID: "usb-mic", avoidBluetooth: true)?.uid == "usb-mic")
+        // Disconnected explicit choice gracefully falls back to automatic rule
+        #expect(MicrophoneCatalog.selectDevice(from: all, preferredUID: "missing-uid", avoidBluetooth: true)?.uid == "builtin-mic")
+    }
+
     @Test("AudioCaptureEngine RMS loudness stays in [0, 1]")
     func rmsLevelScaling() {
         #expect(AudioCaptureEngine.computeNormalizedLevel([]) == 0)
