@@ -1,0 +1,380 @@
+import AVFoundation
+import Cocoa
+import SwiftUI
+import TinyASRSwift
+import MyVoiceCore
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private let settingsStore = DictationSettingsStore()
+    private let historyStore = DictationHistoryStore()
+    private lazy var coordinator = DictationCoordinator(modelStore: .shared, settingsStore: settingsStore)
+    private let audioCapture = AudioCaptureEngine()
+    private let hotKeyManager = GlobalHotKeyManager()
+    private let hud = DictationHUDPanel()
+    private let destination: TextOutputDestination = MacCursorDestination()
+
+    private var statusItem: NSStatusItem!
+    private var toggleMenuItem: NSMenuItem!
+    private var historyMenu: NSMenu!
+    private var preferencesWindow: NSWindow?
+    private var escapeMonitor: Any?
+    private var isRecording = false
+    private var sessionGeneration: UInt64 = 0
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.setActivationPolicy(.accessory)
+        setupMenuBar()
+        setupHUDCallbacks()
+        setupCoordinatorCallbacks()
+        applyTrigger(settingsStore.current.trigger)
+
+        // Warm up the model silently in the background so the very first trigger press is instant.
+        coordinator.preloadModel { _ in }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        stopEscapeMonitor()
+        audioCapture.stop()
+        hotKeyManager.unregister()
+    }
+
+    // MARK: - Setup
+
+    private func setupMenuBar() {
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        updateStatusIcon(recording: false)
+
+        let menu = NSMenu()
+
+        toggleMenuItem = NSMenuItem(
+            title: startMenuTitle(),
+            action: #selector(toggleDictationAction),
+            keyEquivalent: ""
+        )
+        toggleMenuItem.target = self
+        menu.addItem(toggleMenuItem)
+
+        menu.addItem(.separator())
+
+        let langSubmenu = NSMenu()
+        for (code, title) in [("es", "Español"), ("en", "English"), ("it", "Italiano"), ("pt", "Português")] {
+            let item = NSMenuItem(title: title, action: #selector(selectLanguageAction(_:)), keyEquivalent: "")
+            item.representedObject = code
+            item.target = self
+            item.state = (settingsStore.current.language == code) ? .on : .off
+            langSubmenu.addItem(item)
+        }
+        let langParent = NSMenuItem(title: "Idioma", action: nil, keyEquivalent: "")
+        langParent.submenu = langSubmenu
+        menu.addItem(langParent)
+
+        historyMenu = NSMenu()
+        let historyParent = NSMenuItem(title: "Historial reciente", action: nil, keyEquivalent: "")
+        historyParent.submenu = historyMenu
+        menu.addItem(historyParent)
+        rebuildHistoryMenu()
+
+        menu.addItem(.separator())
+
+        let prefsItem = NSMenuItem(title: "Preferencias y Diccionario...", action: #selector(openPreferencesAction), keyEquivalent: ",")
+        prefsItem.target = self
+        menu.addItem(prefsItem)
+
+        let quitItem = NSMenuItem(title: "Salir de My-Voice", action: #selector(quitAction), keyEquivalent: "q")
+        quitItem.target = self
+        menu.addItem(quitItem)
+
+        statusItem.menu = menu
+    }
+
+    private func setupHUDCallbacks() {
+        hud.onStopTapped = { [weak self] in
+            self?.stopDictationAndInsert()
+        }
+        hud.onCancelTapped = { [weak self] in
+            self?.cancelDictation()
+        }
+    }
+
+    private func setupCoordinatorCallbacks() {
+        coordinator.onSnapshot = { [weak self] snapshot in
+            Task { @MainActor [weak self] in
+                self?.hud.update(snapshot: snapshot)
+            }
+        }
+        coordinator.onSafetyLimitReached = { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.stopDictationAndInsert()
+            }
+        }
+    }
+
+    private func applyTrigger(_ trigger: DictationTrigger) {
+        hud.viewModel.trigger = trigger
+        toggleMenuItem?.title = isRecording ? stopMenuTitle() : startMenuTitle()
+        hotKeyManager.configure(
+            trigger: trigger,
+            onToggle: { [weak self] in self?.toggleDictation() },
+            onHoldStart: { [weak self] in
+                guard let self, !self.isRecording else { return }
+                self.startDictation()
+            },
+            onHoldEnd: { [weak self] in
+                guard let self, self.isRecording else { return }
+                self.stopDictationAndInsert()
+            },
+            onHoldCancel: { [weak self] in
+                guard let self, self.isRecording else { return }
+                self.cancelDictation()
+            }
+        )
+    }
+
+    private func startMenuTitle() -> String {
+        "Iniciar dictado (\(settingsStore.current.trigger.shortLabel))"
+    }
+
+    private func stopMenuTitle() -> String {
+        "Detener e insertar (\(settingsStore.current.trigger.shortLabel))"
+    }
+
+    // MARK: - Dictation Lifecycle
+
+    private func toggleDictation() {
+        if isRecording {
+            stopDictationAndInsert()
+        } else {
+            startDictation()
+        }
+    }
+
+    private func startDictation() {
+        guard !isRecording else { return }
+        switch AVCaptureDevice.authorizationStatus(for: .audio) {
+        case .authorized:
+            beginCaptureAndSession()
+        case .notDetermined:
+            AVCaptureDevice.requestAccess(for: .audio) { [weak self] granted in
+                Task { @MainActor [weak self] in
+                    if granted {
+                        self?.beginCaptureAndSession()
+                    } else {
+                        self?.hud.showTransientBanner("Activa el permiso de micrófono en Preferencias.")
+                    }
+                }
+            }
+        default:
+            hud.showTransientBanner("Permiso de micrófono denegado. Ábrelo en Preferencias.")
+            openPreferences()
+        }
+    }
+
+    private func beginCaptureAndSession() {
+        isRecording = true
+        sessionGeneration &+= 1
+        let expectedGen = sessionGeneration
+
+        updateStatusIcon(recording: true)
+        toggleMenuItem.title = stopMenuTitle()
+        if settingsStore.current.playSounds {
+            NSSound(named: "Tink")?.play()
+        }
+        startEscapeMonitor()
+
+        coordinator.beginSession { [weak self] result in
+            Task { @MainActor [weak self] in
+                guard let self, self.isRecording, self.sessionGeneration == expectedGen else { return }
+                switch result {
+                case .success:
+                    do {
+                        let coord = self.coordinator
+                        try self.audioCapture.start { chunk in
+                            coord.feedAudio(chunk.samples16k, level: chunk.level)
+                        }
+                    } catch {
+                        self.resetRecordingUI()
+                        self.coordinator.cancelSession()
+                        self.hud.showTransientBanner(error.localizedDescription, duration: 3.5)
+                    }
+                case .failure(let error):
+                    self.resetRecordingUI()
+                    self.hud.showTransientBanner(error.localizedDescription, duration: 4.0)
+                }
+            }
+        }
+    }
+
+    private func stopDictationAndInsert() {
+        guard isRecording else { return }
+        sessionGeneration &+= 1
+        resetRecordingUI()
+        audioCapture.stop()
+
+        coordinator.finishSession { [weak self] finalText in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                guard !finalText.isEmpty else {
+                    self.hud.hide()
+                    return
+                }
+
+                self.historyStore.record(finalText)
+                self.rebuildHistoryMenu()
+
+                if self.settingsStore.current.playSounds {
+                    NSSound(named: "Pop")?.play()
+                }
+
+                // Hide HUD before pasting so the frontmost app cleanly receives ⌘V.
+                self.hud.hide()
+
+                let outcome = self.destination.deliver(finalText)
+                switch outcome {
+                case .inserted:
+                    break
+                case .copiedToClipboard(let reason):
+                    self.hud.showTransientBanner(reason, duration: 3.5)
+                case .empty:
+                    break
+                case .failed(let msg):
+                    self.hud.showTransientBanner(msg, duration: 3.5)
+                }
+            }
+        }
+    }
+
+    private func cancelDictation() {
+        guard isRecording else { return }
+        sessionGeneration &+= 1
+        resetRecordingUI()
+        audioCapture.stop()
+        coordinator.cancelSession()
+        hud.hide()
+    }
+
+    private func resetRecordingUI() {
+        isRecording = false
+        stopEscapeMonitor()
+        updateStatusIcon(recording: false)
+        toggleMenuItem.title = startMenuTitle()
+    }
+
+    // MARK: - Escape Monitor (while recording)
+
+    private func startEscapeMonitor() {
+        stopEscapeMonitor()
+        escapeMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            if event.keyCode == 53 { // Escape
+                Task { @MainActor [weak self] in
+                    self?.cancelDictation()
+                }
+            }
+        }
+    }
+
+    private func stopEscapeMonitor() {
+        if let escapeMonitor {
+            NSEvent.removeMonitor(escapeMonitor)
+            self.escapeMonitor = nil
+        }
+    }
+
+    // MARK: - History & Menu Actions
+
+    private func rebuildHistoryMenu() {
+        historyMenu.removeAllItems()
+        let entries = historyStore.items
+        if entries.isEmpty {
+            let empty = NSMenuItem(title: "Sin dictados recientes", action: nil, keyEquivalent: "")
+            empty.isEnabled = false
+            historyMenu.addItem(empty)
+            return
+        }
+
+        for entry in entries {
+            let singleLine = entry.text.replacingOccurrences(of: "\n", with: " ")
+            let preview = singleLine.count > 56 ? String(singleLine.prefix(56)) + "…" : singleLine
+            let item = NSMenuItem(title: preview, action: #selector(copyHistoryItemAction(_:)), keyEquivalent: "")
+            item.representedObject = entry.text
+            item.target = self
+            historyMenu.addItem(item)
+        }
+
+        historyMenu.addItem(.separator())
+        let clearItem = NSMenuItem(title: "Vaciar historial", action: #selector(clearHistoryAction), keyEquivalent: "")
+        clearItem.target = self
+        historyMenu.addItem(clearItem)
+    }
+
+    private func updateStatusIcon(recording: Bool) {
+        guard let button = statusItem.button else { return }
+        let symbol = recording ? "waveform.circle.fill" : "mic.fill"
+        let img = NSImage(systemSymbolName: symbol, accessibilityDescription: "My-Voice")
+        img?.isTemplate = !recording
+        button.image = img
+        button.contentTintColor = recording ? .systemRed : nil
+    }
+
+    @objc private func toggleDictationAction() {
+        toggleDictation()
+    }
+
+    @objc private func selectLanguageAction(_ sender: NSMenuItem) {
+        guard let code = sender.representedObject as? String else { return }
+        _ = settingsStore.update { $0.language = code }
+        if let submenu = sender.menu {
+            for item in submenu.items {
+                item.state = ((item.representedObject as? String) == code) ? .on : .off
+            }
+        }
+    }
+
+    @objc private func copyHistoryItemAction(_ sender: NSMenuItem) {
+        guard let text = sender.representedObject as? String, !text.isEmpty else { return }
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        pb.setString(text, forType: .string)
+        hud.showTransientBanner("Copiado al portapapeles.")
+    }
+
+    @objc private func clearHistoryAction() {
+        historyStore.clear()
+        rebuildHistoryMenu()
+    }
+
+    @objc private func openPreferencesAction() {
+        openPreferences()
+    }
+
+    private func openPreferences() {
+        if let existing = preferencesWindow {
+            NSApp.activate(ignoringOtherApps: true)
+            existing.makeKeyAndOrderFront(nil)
+            return
+        }
+
+        let vm = PreferencesViewModel(store: settingsStore) { [weak self] newTrigger in
+            self?.applyTrigger(newTrigger)
+        }
+        let hosting = NSHostingController(rootView: PreferencesView(vm: vm))
+        let window = NSWindow(contentViewController: hosting)
+        window.title = "Preferencias de My-Voice"
+        window.styleMask = [.titled, .closable, .miniaturizable]
+        window.isReleasedWhenClosed = false
+        window.center()
+
+        preferencesWindow = window
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    @objc private func quitAction() {
+        NSApp.terminate(nil)
+    }
+}
+
+let app = NSApplication.shared
+let delegate = AppDelegate()
+app.delegate = delegate
+app.run()
