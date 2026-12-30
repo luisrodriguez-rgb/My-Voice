@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+APP_NAME="MyVoice"
+BUNDLE_DIR="$ROOT_DIR/build/${APP_NAME}.app"
+INSTALL_MODE="${1:-}"
+
+if [[ -z "${SIGN_IDENTITY:-}" ]]; then
+    if security find-identity -v -p codesigning 2>/dev/null | grep -q '"My-Voice Local Dev"'; then
+        SIGN_IDENTITY="My-Voice Local Dev"
+    elif security find-identity -v -p codesigning 2>/dev/null | grep -q '"TinyDictate Local Dev"'; then
+        SIGN_IDENTITY="TinyDictate Local Dev"
+    else
+        SIGN_IDENTITY="-"
+    fi
+fi
+
+cd "$ROOT_DIR"
+
+echo "==> Building ${APP_NAME} (Release, Swift 6, warnings as errors)"
+swift build -c release -Xswiftc -warnings-as-errors
+
+BIN_PATH="$(swift build -c release --show-bin-path)/${APP_NAME}"
+if [[ ! -f "$BIN_PATH" ]]; then
+    echo "Error: compiled binary not found at $BIN_PATH" >&2
+    exit 1
+fi
+
+echo "==> Assembling ${BUNDLE_DIR}"
+rm -rf "$BUNDLE_DIR"
+mkdir -p "$BUNDLE_DIR/Contents/MacOS" "$BUNDLE_DIR/Contents/Resources"
+
+cp "$BIN_PATH" "$BUNDLE_DIR/Contents/MacOS/${APP_NAME}"
+strip -S "$BUNDLE_DIR/Contents/MacOS/${APP_NAME}" || true
+
+cat > "$BUNDLE_DIR/Contents/Info.plist" <<'EOF'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>es</string>
+	<key>CFBundleExecutable</key>
+	<string>MyVoice</string>
+	<key>CFBundleIdentifier</key>
+	<string>com.myvoice.app</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>My-Voice</string>
+	<key>CFBundleDisplayName</key>
+	<string>My-Voice</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>0.1.0</string>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>13.0</string>
+	<key>LSUIElement</key>
+	<true/>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>My-Voice usa el micrófono para transcribir tu voz 100% en este Mac sin enviar audio a internet.</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+</dict>
+</plist>
+EOF
+
+echo "==> Signing bundle (${SIGN_IDENTITY})"
+codesign --force --deep --sign "$SIGN_IDENTITY" "$BUNDLE_DIR"
+
+du -sh "$BUNDLE_DIR"
+ls -lh "$BUNDLE_DIR/Contents/MacOS/${APP_NAME}"
+
+if [[ "$INSTALL_MODE" == "--install" ]]; then
+    echo "==> Installing to /Applications/${APP_NAME}.app"
+    pkill -x "$APP_NAME" 2>/dev/null || true
+    rm -rf "/Applications/${APP_NAME}.app"
+    cp -R "$BUNDLE_DIR" "/Applications/${APP_NAME}.app"
+    echo "Installed: /Applications/${APP_NAME}.app"
+fi
