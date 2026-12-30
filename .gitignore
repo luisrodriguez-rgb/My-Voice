@@ -1,0 +1,10 @@
+.DS_Store
+.build/
+.swiftpm/
+build/
+*.xcodeproj/
+*.xcworkspace/
+
+# Cloned upstream TinyASR repository and downloaded binary models (recreated by scripts/build_xcframework.sh)
+tinyasr/
+TinyASRSwift/Frameworks/CTinyASR.xcframework/
