@@ -5,7 +5,7 @@ import TinyASRSwift
 import MyVoiceCore
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let settingsStore = DictationSettingsStore()
     private let historyStore = DictationHistoryStore()
     private lazy var coordinator = DictationCoordinator(modelStore: .shared, settingsStore: settingsStore)
@@ -16,11 +16,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var statusItem: NSStatusItem!
     private var toggleMenuItem: NSMenuItem!
+    private var microphoneMenu: NSMenu!
     private var historyMenu: NSMenu!
     private var preferencesWindow: NSWindow?
     private var escapeMonitor: Any?
     private var isRecording = false
     private var sessionGeneration: UInt64 = 0
+    private var activeStartContext = LiveCaretContext()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
@@ -68,6 +70,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let langParent = NSMenuItem(title: "Idioma", action: nil, keyEquivalent: "")
         langParent.submenu = langSubmenu
         menu.addItem(langParent)
+
+        microphoneMenu = NSMenu()
+        microphoneMenu.delegate = self
+        let micParent = NSMenuItem(title: "Micrófono", action: nil, keyEquivalent: "")
+        micParent.submenu = microphoneMenu
+        menu.addItem(micParent)
+        rebuildMicrophoneMenu()
 
         historyMenu = NSMenu()
         let historyParent = NSMenuItem(title: "Historial reciente", action: nil, keyEquivalent: "")
@@ -175,21 +184,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         sessionGeneration &+= 1
         let expectedGen = sessionGeneration
 
+        let currentSettings = settingsStore.current
+        let liveContext = CaretContextReader.captureFrontmostContext()
+        activeStartContext = liveContext
+        let preferredMicID = MicrophoneCatalog.resolvePreferredDeviceID(
+            preferredUID: currentSettings.preferredMicrophoneUID,
+            avoidBluetooth: currentSettings.avoidBluetoothMic
+        )
+
         updateStatusIcon(recording: true)
         toggleMenuItem.title = stopMenuTitle()
-        if settingsStore.current.playSounds {
+        if currentSettings.playSounds {
             NSSound(named: "Tink")?.play()
         }
         startEscapeMonitor()
 
-        coordinator.beginSession { [weak self] result in
+        coordinator.beginSession(liveContext: liveContext) { [weak self] result in
             Task { @MainActor [weak self] in
                 guard let self, self.isRecording, self.sessionGeneration == expectedGen else { return }
                 switch result {
                 case .success:
                     do {
                         let coord = self.coordinator
-                        try self.audioCapture.start { chunk in
+                        try self.audioCapture.start(preferredDeviceID: preferredMicID) { chunk in
                             coord.feedAudio(chunk.samples16k, level: chunk.level)
                         }
                     } catch {
@@ -229,7 +246,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // Hide HUD before pasting so the frontmost app cleanly receives ⌘V.
                 self.hud.hide()
 
-                let outcome = self.destination.deliver(finalText)
+                let charBefore = CaretContextReader.charBeforeCaretInFrontmostApp() ?? self.activeStartContext.charBeforeCaret
+                let textToInsert = CaretSpacingLogic.applyLeadingSpace(to: finalText, charBeforeCaret: charBefore)
+
+                let outcome = self.destination.deliver(textToInsert)
                 switch outcome {
                 case .inserted:
                     break
@@ -278,6 +298,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NSEvent.removeMonitor(escapeMonitor)
             self.escapeMonitor = nil
         }
+    }
+
+    // MARK: - NSMenuDelegate (Dynamic Microphone List)
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        if menu === microphoneMenu {
+            rebuildMicrophoneMenu()
+        }
+    }
+
+    private func rebuildMicrophoneMenu() {
+        microphoneMenu.removeAllItems()
+        let selectedUID = settingsStore.current.preferredMicrophoneUID
+        let avoidBT = settingsStore.current.avoidBluetoothMic
+
+        let autoTitle = avoidBT ? "Automático (evitar Bluetooth HFP)" : "Automático (predeterminado del sistema)"
+        let autoItem = NSMenuItem(title: autoTitle, action: #selector(selectMicrophoneAction(_:)), keyEquivalent: "")
+        autoItem.representedObject = ""
+        autoItem.target = self
+        autoItem.state = (selectedUID == nil || selectedUID?.isEmpty == true) ? .on : .off
+        microphoneMenu.addItem(autoItem)
+        microphoneMenu.addItem(.separator())
+
+        let inputs = MicrophoneCatalog.availableInputs()
+        for dev in inputs {
+            var suffix = ""
+            if dev.isBuiltIn { suffix = " · Integrado" }
+            else if dev.isBluetooth { suffix = " · Bluetooth" }
+            let item = NSMenuItem(title: dev.name + suffix, action: #selector(selectMicrophoneAction(_:)), keyEquivalent: "")
+            item.representedObject = dev.uid
+            item.target = self
+            item.state = (selectedUID == dev.uid) ? .on : .off
+            microphoneMenu.addItem(item)
+        }
+    }
+
+    @objc private func selectMicrophoneAction(_ sender: NSMenuItem) {
+        let uid = (sender.representedObject as? String) ?? ""
+        _ = settingsStore.update { $0.preferredMicrophoneUID = uid.isEmpty ? nil : uid }
+        rebuildMicrophoneMenu()
     }
 
     // MARK: - History & Menu Actions

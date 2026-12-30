@@ -103,7 +103,7 @@ struct PreferencesView: View {
                 .tabItem { Label("Permisos", systemImage: "lock.shield") }
         }
         .padding(18)
-        .frame(width: 520, height: 440)
+        .frame(width: 540, height: 495)
         .onAppear {
             vm.refreshPermissions()
             vm.refreshLaunchAtLogin()
@@ -155,6 +155,12 @@ struct PreferencesView: View {
 
                 Toggle("Agregar espacio al final al insertar", isOn: $vm.settings.appendTrailingSpace)
                     .onChange(of: vm.settings.appendTrailingSpace) { _ in vm.persist() }
+
+                Toggle("Contexto automático (título de ventana y texto previo)", isOn: $vm.settings.useLiveWindowContext)
+                    .onChange(of: vm.settings.useLiveWindowContext) { _ in vm.persist() }
+
+                Toggle("Evitar micrófono Bluetooth (AirPods HFP) en modo automático", isOn: $vm.settings.avoidBluetoothMic)
+                    .onChange(of: vm.settings.avoidBluetoothMic) { _ in vm.persist() }
 
                 Toggle("Sonidos suaves al iniciar y terminar", isOn: $vm.settings.playSounds)
                     .onChange(of: vm.settings.playSounds) { _ in vm.persist() }
