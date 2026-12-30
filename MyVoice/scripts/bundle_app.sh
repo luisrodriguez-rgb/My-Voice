@@ -34,6 +34,10 @@ mkdir -p "$BUNDLE_DIR/Contents/MacOS" "$BUNDLE_DIR/Contents/Resources"
 cp "$BIN_PATH" "$BUNDLE_DIR/Contents/MacOS/${APP_NAME}"
 strip -S "$BUNDLE_DIR/Contents/MacOS/${APP_NAME}" || true
 
+if [[ -f "$ROOT_DIR/Resources/AppIcon.icns" ]]; then
+    cp "$ROOT_DIR/Resources/AppIcon.icns" "$BUNDLE_DIR/Contents/Resources/AppIcon.icns"
+fi
+
 cat > "$BUNDLE_DIR/Contents/Info.plist" <<'EOF'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -43,6 +47,8 @@ cat > "$BUNDLE_DIR/Contents/Info.plist" <<'EOF'
 	<string>es</string>
 	<key>CFBundleExecutable</key>
 	<string>MyVoice</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
 	<string>com.myvoice.app</string>
 	<key>CFBundleInfoDictionaryVersion</key>
