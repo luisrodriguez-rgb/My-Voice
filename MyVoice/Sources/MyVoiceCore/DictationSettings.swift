@@ -68,6 +68,12 @@ public struct DictationSettings: Equatable, Sendable, Codable {
     public var maxSessionSeconds: Double
     /// Automatically unload the model from RAM after this many idle seconds (`0` = keep loaded).
     public var idleUnloadSeconds: Double
+    /// Optional explicit input microphone UID (`nil` = automatic selection).
+    public var preferredMicrophoneUID: String?
+    /// In automatic mode, prefer the built-in Mac mic over Bluetooth headsets (AirPods HFP).
+    public var avoidBluetoothMic: Bool
+    /// Read active window title + up to 500 chars before caret (excluding password fields) as Context Biasing.
+    public var useLiveWindowContext: Bool
 
     public static let defaultDictionary: [String] = [
         "MandaLemon",
@@ -92,7 +98,10 @@ public struct DictationSettings: Equatable, Sendable, Codable {
         appendTrailingSpace: Bool = false,
         playSounds: Bool = true,
         maxSessionSeconds: Double = 150,
-        idleUnloadSeconds: Double = 300
+        idleUnloadSeconds: Double = 300,
+        preferredMicrophoneUID: String? = nil,
+        avoidBluetoothMic: Bool = true,
+        useLiveWindowContext: Bool = true
     ) {
         self.language = language
         self.modelPackName = modelPackName
@@ -104,11 +113,15 @@ public struct DictationSettings: Equatable, Sendable, Codable {
         self.playSounds = playSounds
         self.maxSessionSeconds = maxSessionSeconds
         self.idleUnloadSeconds = idleUnloadSeconds
+        self.preferredMicrophoneUID = preferredMicrophoneUID
+        self.avoidBluetoothMic = avoidBluetoothMic
+        self.useLiveWindowContext = useLiveWindowContext
     }
 
     private enum CodingKeys: String, CodingKey {
         case language, modelPackName, trigger, personalDictionary, contextScore,
-             beamWidth, appendTrailingSpace, playSounds, maxSessionSeconds, idleUnloadSeconds
+             beamWidth, appendTrailingSpace, playSounds, maxSessionSeconds, idleUnloadSeconds,
+             preferredMicrophoneUID, avoidBluetoothMic, useLiveWindowContext
     }
 
     public init(from decoder: Decoder) throws {
@@ -123,15 +136,19 @@ public struct DictationSettings: Equatable, Sendable, Codable {
         self.playSounds = try c.decodeIfPresent(Bool.self, forKey: .playSounds) ?? true
         self.maxSessionSeconds = try c.decodeIfPresent(Double.self, forKey: .maxSessionSeconds) ?? 150
         self.idleUnloadSeconds = try c.decodeIfPresent(Double.self, forKey: .idleUnloadSeconds) ?? 300
+        self.preferredMicrophoneUID = try c.decodeIfPresent(String.self, forKey: .preferredMicrophoneUID)
+        self.avoidBluetoothMic = try c.decodeIfPresent(Bool.self, forKey: .avoidBluetoothMic) ?? true
+        self.useLiveWindowContext = try c.decodeIfPresent(Bool.self, forKey: .useLiveWindowContext) ?? true
     }
 
-    /// Builds the `TinyASRContext` passed to `TinyASRSession` from `personalDictionary`.
-    public func buildContext() -> TinyASRContext? {
-        let cleaned = personalDictionary
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-        guard !cleaned.isEmpty else { return nil }
-        return TinyASRContext(phrases: cleaned, score: contextScore)
+    /// Builds the `TinyASRContext` combining `personalDictionary` with optional live window/caret context.
+    public func buildContext(live: LiveCaretContext? = nil) -> TinyASRContext? {
+        CaretSpacingLogic.buildMergedContext(
+            dictionary: personalDictionary,
+            windowTitle: useLiveWindowContext ? live?.windowTitle : nil,
+            textBeforeCaret: useLiveWindowContext ? live?.textBeforeCaret : nil,
+            score: contextScore
+        )
     }
 }
 
