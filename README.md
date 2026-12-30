@@ -16,8 +16,9 @@ My-Voice/
 
 ### `MyVoice` (App de dictado global)
 - **Activación global sin conflictos:** por defecto **`⌘ Izquierdo + ⌘ Derecho` a la vez (`⌘ + ⌘`)**, además de **`⌥ + ⌥`**, doble toque en **`⌥ Derecho`**, **Push-to-Talk** manteniendo **`⌥ Derecho`** y **`⌃⌥Espacio`**.
-- **Inserción directa donde esté tu cursor:** copia, espera a que sueltes los modificadores, pega con `⌘V` aislado (`.privateState` → `.cghidEventTap`) y restaura tu portapapeles original (con tope de seguridad de 4 MB).
-- **Diccionario personal (Context Biasing):** prioriza nombres propios, marcas y jerga técnica (*MandaLemon, My-Sound, Bun, Swift, FFmpeg...*) sin necesidad de reentrenar modelos.
+- **Inserción directa con espaciado inteligente:** lee el carácter previo al cursor para añadir espacio automático cuando hace falta (`TRANSCRIBE` + `Esto` → `TRANSCRIBE Esto`), espera a que sueltes los modificadores, pega con `⌘V` aislado (`.privateState` → `.cghidEventTap`) y restaura tu portapapeles original (con tope de seguridad de 4 MB).
+- **Diccionario personal + Contexto automático (Context Biasing):** combina tu diccionario editable (*MandaLemon, My-Sound, Bun, Swift, FFmpeg...*) con el título de la ventana activa y hasta 500 caracteres previos al cursor (saltando campos de contraseña) para reconocer nombres propios y símbolos en pantalla sin reentrenar.
+- **Control de micrófono CoreAudio (anti-Bluetooth HFP):** menú dinámico de micrófonos que en modo automático prefiere el micrófono integrado del Mac sobre auriculares Bluetooth (evitando que los AirPods bajen a modo HFP de baja calidad).
 - **HUD flotante no intrusivo (`nonactivatingPanel`):** muestra ondas de voz y transcripción en vivo sin robar el foco del campo de texto activo.
 - **Resiliencia en sesiones largas y audio real:** filtro pasa-altos de 80 Hz (sin *ducking* del volumen del sistema), rotación inteligente en pausas (135 s–185 s), historial reciente de los últimos 10 dictados, descarga automática de RAM tras inactividad e inicio automático con macOS (`SMAppService.mainApp`).
 
