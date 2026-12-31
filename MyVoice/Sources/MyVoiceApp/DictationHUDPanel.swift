@@ -48,6 +48,7 @@ final class DictationHUDPanel: NSObject, NSWindowDelegate {
     let viewModel = DictationHUDViewModel()
     private var dismissTimer: Timer?
     private var demoTimer: Timer?
+    private var followCursorTimer: Timer?
     private var orderOutWorkItem: DispatchWorkItem?
     private var isPanelVisible = false
     private var isProgrammaticMove = false
@@ -101,8 +102,12 @@ final class DictationHUDPanel: NSObject, NSWindowDelegate {
         } else {
             self.customOriginNormalized = nil
         }
+        panel.isMovableByWindowBackground = (position != .followCursor)
         if isPanelVisible {
             positionPanel()
+            updateFollowCursorTimer()
+        } else {
+            stopFollowCursorTimer()
         }
     }
 
@@ -192,7 +197,7 @@ final class DictationHUDPanel: NSObject, NSWindowDelegate {
     // MARK: - NSWindowDelegate (Remember User Drag Position)
 
     func windowDidMove(_ notification: Notification) {
-        guard !isProgrammaticMove, isPanelVisible else { return }
+        guard !isProgrammaticMove, isPanelVisible, positionPreset != .followCursor else { return }
         guard let screen = panel.screen ?? NSScreen.main else { return }
         let visible = screen.visibleFrame
         let maxX = max(1, visible.width - Self.panelWidth)
@@ -211,26 +216,32 @@ final class DictationHUDPanel: NSObject, NSWindowDelegate {
         orderOutWorkItem?.cancel()
         orderOutWorkItem = nil
         visibilityGeneration &+= 1
+        panel.isMovableByWindowBackground = (positionPreset != .followCursor)
 
         if !isPanelVisible {
             positionPanel()
             panel.orderFrontRegardless()
             isPanelVisible = true
             viewModel.isPresented = false
+            updateFollowCursorTimer()
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.isPanelVisible else { return }
                 withAnimation(.spring(response: 0.32, dampingFraction: 0.78, blendDuration: 0.08)) {
                     self.viewModel.isPresented = true
                 }
             }
-        } else if !viewModel.isPresented {
-            withAnimation(.spring(response: 0.28, dampingFraction: 0.80)) {
-                viewModel.isPresented = true
+        } else {
+            updateFollowCursorTimer()
+            if !viewModel.isPresented {
+                withAnimation(.spring(response: 0.28, dampingFraction: 0.80)) {
+                    viewModel.isPresented = true
+                }
             }
         }
     }
 
     private func animateOut(clearBannerOnComplete: Bool = false) {
+        stopFollowCursorTimer()
         guard isPanelVisible else {
             if clearBannerOnComplete { viewModel.statusBanner = nil }
             return
@@ -263,6 +274,77 @@ final class DictationHUDPanel: NSObject, NSWindowDelegate {
         demoTimer = nil
     }
 
+    private func updateFollowCursorTimer() {
+        if isPanelVisible && positionPreset == .followCursor {
+            guard followCursorTimer == nil else { return }
+            followCursorTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.stepFollowCursor()
+                }
+            }
+        } else {
+            stopFollowCursorTimer()
+        }
+    }
+
+    private func stopFollowCursorTimer() {
+        followCursorTimer?.invalidate()
+        followCursorTimer = nil
+    }
+
+    private func stepFollowCursor() {
+        guard isPanelVisible, positionPreset == .followCursor else {
+            stopFollowCursorTimer()
+            return
+        }
+        let mouse = NSEvent.mouseLocation
+        // Pause following when hovering directly over the visible pill so × and ↑ buttons are effortless to click.
+        let isCompact = viewModel.compactMode && !viewModel.snapshot.isMicrophoneSilent
+        let activePillW: CGFloat = isCompact ? 208 : 512
+        let activePillH: CGFloat = isCompact ? 54 : 78
+        let pillRect = NSRect(
+            x: panel.frame.midX - activePillW / 2 - 6,
+            y: panel.frame.midY - activePillH / 2 - 6,
+            width: activePillW + 12,
+            height: activePillH + 12
+        )
+        if NSMouseInRect(mouse, pillRect, false) {
+            return
+        }
+
+        guard let target = computeFollowCursorOrigin(for: mouse) else { return }
+        let current = panel.frame.origin
+        let dx = target.x - current.x
+        let dy = target.y - current.y
+        guard abs(dx) > 0.4 || abs(dy) > 0.4 else { return }
+
+        // Smooth fluid lerp toward cursor (responsive yet never jittery).
+        let alpha: CGFloat = 0.22
+        let next = CGPoint(
+            x: abs(dx) < 1.0 ? target.x : current.x + dx * alpha,
+            y: abs(dy) < 1.0 ? target.y : current.y + dy * alpha
+        )
+        isProgrammaticMove = true
+        panel.setFrameOrigin(next)
+        isProgrammaticMove = false
+    }
+
+    private func computeFollowCursorOrigin(for mouse: NSPoint) -> CGPoint? {
+        let screen = NSScreen.screens.first(where: { NSMouseInRect(mouse, $0.frame, false) }) ?? NSScreen.main
+        guard let visible = screen?.visibleFrame else { return nil }
+        // Place the pill cleanly below the pointer (or above if near the bottom edge of the screen).
+        let activePillH: CGFloat = viewModel.compactMode ? 54 : 78
+        let verticalMargin = (Self.panelHeight - activePillH) / 2
+        let rawX = mouse.x - Self.panelWidth / 2
+        let belowY = mouse.y - Self.panelHeight + verticalMargin - 22
+        let aboveY = mouse.y - verticalMargin + 22
+        let rawY = belowY < visible.minY - verticalMargin + 8 ? aboveY : belowY
+
+        let clampedX = min(max(visible.minX + 6, rawX), visible.maxX - Self.panelWidth - 6)
+        let clampedY = min(max(visible.minY - verticalMargin + 6, rawY), visible.maxY - Self.panelHeight + verticalMargin - 6)
+        return CGPoint(x: clampedX, y: clampedY)
+    }
+
     private func positionPanel() {
         let mouseLocation = NSEvent.mouseLocation
         let screen = NSScreen.screens.first(where: { NSMouseInRect(mouseLocation, $0.frame, false) }) ?? NSScreen.main
@@ -284,13 +366,10 @@ final class DictationHUDPanel: NSObject, NSWindowDelegate {
             )
 
         case .followCursor:
-            // Position centered horizontally on the cursor, gently offset below (or above if near screen bottom).
-            let rawX = mouseLocation.x - Self.panelWidth / 2
-            let preferredY = mouseLocation.y - Self.panelHeight - 16
-            let rawY = preferredY < visible.minY + 8 ? (mouseLocation.y + 18) : preferredY
-            let clampedX = min(max(visible.minX + 8, rawX), visible.maxX - Self.panelWidth - 8)
-            let clampedY = min(max(visible.minY + 8, rawY), visible.maxY - Self.panelHeight - 8)
-            targetOrigin = CGPoint(x: clampedX, y: clampedY)
+            targetOrigin = computeFollowCursorOrigin(for: mouseLocation) ?? CGPoint(
+                x: visible.midX - Self.panelWidth / 2,
+                y: visible.minY + 18
+            )
 
         case .custom:
             if let norm = customOriginNormalized {
@@ -578,7 +657,7 @@ struct DictationCapsuleView: View {
         .padding(.horizontal, 22)
     }
 
-    // Ultra-clean mini-pill: 6-bar animated waveform + compact cancel + vermilion ↑
+    // Ultra-clean mini-pill: 6-bar animated waveform + single-line timer + compact cancel + vermilion ↑
     private var compactContent: some View {
         HStack(spacing: 10) {
             leftIndicator(compact: true)
