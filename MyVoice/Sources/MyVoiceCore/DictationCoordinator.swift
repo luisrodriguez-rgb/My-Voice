@@ -16,19 +16,23 @@ public struct DictationSnapshot: Equatable, Sendable {
     public var audioLevel: Float
     public var language: String
     public var elapsedSeconds: Double
+    /// Becomes `true` if > 3.2 seconds elapse with zero audible input (muted or wrong microphone).
+    public var isMicrophoneSilent: Bool
 
     public init(
         phase: Phase = .idle,
         liveText: String = "",
         audioLevel: Float = 0,
         language: String = "es",
-        elapsedSeconds: Double = 0
+        elapsedSeconds: Double = 0,
+        isMicrophoneSilent: Bool = false
     ) {
         self.phase = phase
         self.liveText = liveText
         self.audioLevel = audioLevel
         self.language = language
         self.elapsedSeconds = elapsedSeconds
+        self.isMicrophoneSilent = isMicrophoneSilent
     }
 }
 
@@ -57,10 +61,14 @@ public final class DictationCoordinator: @unchecked Sendable {
     private var activeLiveContext: LiveCaretContext?
     private var idleTimer: DispatchWorkItem?
     private var totalElapsedSeconds: Double = 0
+    private var hasDetectedAudioSignal = false
+    private var lastEmittedSilenceFlag = false
     private var isListening = false
     private var lastEmittedText: String = ""
     private var lastEmitUptime: TimeInterval = 0
     private var safetyStopFired = false
+    private let silentWarningThresholdSeconds: Double = 3.2
+    private let audibleLevelThreshold: Float = 0.025
 
     public init(
         modelStore: TinyASRModelStore = .shared,
@@ -106,11 +114,13 @@ public final class DictationCoordinator: @unchecked Sendable {
                 self.rotatedSegments.removeAll(keepingCapacity: true)
                 self.clearPendingAudio()
                 self.totalElapsedSeconds = 0
+                self.hasDetectedAudioSignal = false
+                self.lastEmittedSilenceFlag = false
                 self.lastEmittedText = ""
                 self.lastEmitUptime = 0
                 self.safetyStopFired = false
                 self.isListening = true
-                self.emit(DictationSnapshot(phase: .listening, liveText: "", audioLevel: 0, language: session.language, elapsedSeconds: 0))
+                self.emit(DictationSnapshot(phase: .listening, liveText: "", audioLevel: 0, language: session.language, elapsedSeconds: 0, isMicrophoneSilent: false))
                 completion(.success(()))
             } catch {
                 self.isListening = false
@@ -203,16 +213,23 @@ public final class DictationCoordinator: @unchecked Sendable {
         }
 
         let combined = combinedLiveText()
+        if level >= audibleLevelThreshold || !combined.isEmpty {
+            hasDetectedAudioSignal = true
+        }
+        let micAppearsSilent = !hasDetectedAudioSignal && totalElapsedSeconds >= silentWarningThresholdSeconds
+
         let now = ProcessInfo.processInfo.systemUptime
-        if combined != lastEmittedText || (now - lastEmitUptime) >= 0.045 {
+        if combined != lastEmittedText || micAppearsSilent != lastEmittedSilenceFlag || (now - lastEmitUptime) >= 0.045 {
             lastEmittedText = combined
+            lastEmittedSilenceFlag = micAppearsSilent
             lastEmitUptime = now
             emit(DictationSnapshot(
                 phase: .listening,
                 liveText: combined,
                 audioLevel: level,
                 language: activeSession?.language ?? activeSettings.language,
-                elapsedSeconds: totalElapsedSeconds
+                elapsedSeconds: totalElapsedSeconds,
+                isMicrophoneSilent: micAppearsSilent
             ))
         }
 

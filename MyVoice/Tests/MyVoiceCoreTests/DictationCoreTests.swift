@@ -16,18 +16,29 @@ struct DictationCoreTests {
         #expect(store.current.language == "es")
         #expect(store.current.trigger == .bothCommands)
         #expect(store.current.appearance == .glass)
+        #expect(store.current.hudPosition == .bottomCenter)
+        #expect(store.current.compactHUD == false)
+        #expect(store.current.playHaptics == true)
         #expect(store.current.personalDictionary.contains("MandaLemon"))
 
         let updated = store.update { s in
             s.language = "en"
             s.trigger = .bothOptions
             s.appearance = .light
+            s.hudPosition = .custom
+            s.customHUDX = 0.72
+            s.customHUDY = 0.18
+            s.compactHUD = true
+            s.playHaptics = false
             s.personalDictionary = ["MandaLemon", "  ", "Antigravity", "Bun"]
             s.appendTrailingSpace = true
         }
         #expect(updated.language == "en")
         #expect(updated.trigger == .bothOptions)
         #expect(updated.appearance == .light)
+        #expect(updated.hudPosition == .custom)
+        #expect(updated.compactHUD == true)
+        #expect(updated.playHaptics == false)
 
         let ctx = updated.buildContext()
         #expect(ctx?.title == "MandaLemon, Antigravity, Bun")
@@ -36,13 +47,21 @@ struct DictationCoreTests {
         #expect(reloaded.current.language == "en")
         #expect(reloaded.current.trigger == .bothOptions)
         #expect(reloaded.current.appearance == .light)
+        #expect(reloaded.current.hudPosition == .custom)
+        #expect(reloaded.current.customHUDX == 0.72)
+        #expect(reloaded.current.customHUDY == 0.18)
+        #expect(reloaded.current.compactHUD == true)
+        #expect(reloaded.current.playHaptics == false)
         #expect(reloaded.current.appendTrailingSpace == true)
 
-        // Backward-compatible decoding of older settings JSON missing `trigger` and `appearance`
+        // Backward-compatible decoding of older settings JSON missing newer UI fields
         let legacyJSON = #"{"language":"es","personalDictionary":["TinyASR"]}"#.data(using: .utf8)!
         let legacyDecoded = try! JSONDecoder().decode(DictationSettings.self, from: legacyJSON)
         #expect(legacyDecoded.trigger == .bothCommands)
         #expect(legacyDecoded.appearance == .glass)
+        #expect(legacyDecoded.hudPosition == .bottomCenter)
+        #expect(legacyDecoded.compactHUD == false)
+        #expect(legacyDecoded.playHaptics == true)
         #expect(legacyDecoded.personalDictionary == ["TinyASR"])
     }
 
@@ -170,5 +189,58 @@ struct DictationCoreTests {
         } else {
             #expect(finalText.isEmpty)
         }
+    }
+
+    @Test("DictationCoordinator flags silent microphone after 3.2s and clears once audio arrives")
+    func silentMicrophoneDetection() async throws {
+        guard (try? TinyASRModelStore.shared.resolvePack(named: "en-es-it-pt")) != nil else { return }
+
+        let suiteName = "com.myvoice.tests.silent.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let settingsStore = DictationSettingsStore(defaults: defaults, key: "settings")
+        let coordinator = DictationCoordinator(modelStore: .shared, settingsStore: settingsStore)
+
+        final class FlagRecorder: @unchecked Sendable {
+            private let lock = NSLock()
+            var sawSilent = false
+            var clearedAfterVoice = false
+            func record(_ snap: DictationSnapshot) {
+                lock.withLock {
+                    if snap.isMicrophoneSilent {
+                        sawSilent = true
+                    } else if sawSilent && snap.phase == .listening {
+                        clearedAfterVoice = true
+                    }
+                }
+            }
+        }
+        let recorder = FlagRecorder()
+        coordinator.onSnapshot = { snap in recorder.record(snap) }
+
+        let started: Result<Void, Error> = await withCheckedContinuation { cont in
+            coordinator.beginSession { res in cont.resume(returning: res) }
+        }
+        try started.get()
+
+        // Feed 3.6 seconds of pure silence (level = 0) -> should trigger `isMicrophoneSilent = true`.
+        let silenceChunk = [Float](repeating: 0, count: tinyASRSampleRate / 2) // 0.5 s
+        for _ in 0..<8 {
+            coordinator.feedAudio(silenceChunk, level: 0)
+        }
+        try await Task.sleep(nanoseconds: 150_000_000)
+
+        // Now feed an audible signal -> should clear `isMicrophoneSilent = false`.
+        let audibleChunk = [Float](repeating: 0.08, count: tinyASRSampleRate / 5)
+        coordinator.feedAudio(audibleChunk, level: AudioCaptureEngine.computeNormalizedLevel(audibleChunk))
+        try await Task.sleep(nanoseconds: 150_000_000)
+
+        let _: String = await withCheckedContinuation { cont in
+            coordinator.finishSession { text in cont.resume(returning: text) }
+        }
+
+        #expect(recorder.sawSilent == true)
+        #expect(recorder.clearedAfterVoice == true)
     }
 }

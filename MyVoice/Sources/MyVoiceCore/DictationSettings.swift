@@ -72,6 +72,32 @@ public enum DictationAppearance: String, CaseIterable, Equatable, Sendable, Coda
     }
 }
 
+/// Screen placement strategy for the floating My-Voice dictation HUD.
+public enum HUDPosition: String, CaseIterable, Equatable, Sendable, Codable {
+    /// Bottom center above the Dock (default).
+    case bottomCenter
+    /// Top center directly below the menu bar / notch.
+    case topCenter
+    /// Anchors near the current mouse cursor when dictation begins.
+    case followCursor
+    /// Remembers the exact spot where the user dragged the HUD manually.
+    case custom
+
+    public var displayName: String {
+        switch self {
+        case .bottomCenter: return "Abajo centrado"
+        case .topCenter: return "Arriba (bajo el notch)"
+        case .followCursor: return "Seguir al cursor"
+        case .custom: return "Posición personalizada (arrastrado)"
+        }
+    }
+
+    /// Presets selectable directly by the user (`.custom` is activated automatically when dragging).
+    public static var standardPresets: [HUDPosition] {
+        [.bottomCenter, .topCenter, .followCursor]
+    }
+}
+
 /// User-configurable preferences for My-Voice, persisted in UserDefaults.
 public struct DictationSettings: Equatable, Sendable, Codable {
     /// Active recognition language code within the loaded pack (e.g. `"es"`, `"en"`, `"it"`, `"pt"`).
@@ -102,6 +128,16 @@ public struct DictationSettings: Equatable, Sendable, Codable {
     public var useLiveWindowContext: Bool
     /// Visual theme of the floating dictation HUD (Apple Glass, Dark Titanium, or Light Porcelain).
     public var appearance: DictationAppearance
+    /// Screen position preset for the floating HUD (or `.custom` after dragging it manually).
+    public var hudPosition: HUDPosition
+    /// Normalized horizontal anchor `[0, 1]` inside the active screen's `visibleFrame` when `hudPosition == .custom`.
+    public var customHUDX: Double?
+    /// Normalized vertical anchor `[0, 1]` inside the active screen's `visibleFrame` when `hudPosition == .custom`.
+    public var customHUDY: Double?
+    /// When enabled, collapses the HUD into an ultra-compact mini-pill (waveform + send button only).
+    public var compactHUD: Bool
+    /// Subtle trackpad haptic pulse (`NSHapticFeedbackManager`) on dictation start, insert, and cancel.
+    public var playHaptics: Bool
 
     public static let defaultDictionary: [String] = [
         "MandaLemon",
@@ -130,7 +166,12 @@ public struct DictationSettings: Equatable, Sendable, Codable {
         preferredMicrophoneUID: String? = nil,
         avoidBluetoothMic: Bool = true,
         useLiveWindowContext: Bool = true,
-        appearance: DictationAppearance = .glass
+        appearance: DictationAppearance = .glass,
+        hudPosition: HUDPosition = .bottomCenter,
+        customHUDX: Double? = nil,
+        customHUDY: Double? = nil,
+        compactHUD: Bool = false,
+        playHaptics: Bool = true
     ) {
         self.language = language
         self.modelPackName = modelPackName
@@ -146,12 +187,18 @@ public struct DictationSettings: Equatable, Sendable, Codable {
         self.avoidBluetoothMic = avoidBluetoothMic
         self.useLiveWindowContext = useLiveWindowContext
         self.appearance = appearance
+        self.hudPosition = hudPosition
+        self.customHUDX = customHUDX
+        self.customHUDY = customHUDY
+        self.compactHUD = compactHUD
+        self.playHaptics = playHaptics
     }
 
     private enum CodingKeys: String, CodingKey {
         case language, modelPackName, trigger, personalDictionary, contextScore,
              beamWidth, appendTrailingSpace, playSounds, maxSessionSeconds, idleUnloadSeconds,
-             preferredMicrophoneUID, avoidBluetoothMic, useLiveWindowContext, appearance
+             preferredMicrophoneUID, avoidBluetoothMic, useLiveWindowContext, appearance,
+             hudPosition, customHUDX, customHUDY, compactHUD, playHaptics
     }
 
     public init(from decoder: Decoder) throws {
@@ -170,6 +217,11 @@ public struct DictationSettings: Equatable, Sendable, Codable {
         self.avoidBluetoothMic = try c.decodeIfPresent(Bool.self, forKey: .avoidBluetoothMic) ?? true
         self.useLiveWindowContext = try c.decodeIfPresent(Bool.self, forKey: .useLiveWindowContext) ?? true
         self.appearance = try c.decodeIfPresent(DictationAppearance.self, forKey: .appearance) ?? .glass
+        self.hudPosition = try c.decodeIfPresent(HUDPosition.self, forKey: .hudPosition) ?? .bottomCenter
+        self.customHUDX = try c.decodeIfPresent(Double.self, forKey: .customHUDX)
+        self.customHUDY = try c.decodeIfPresent(Double.self, forKey: .customHUDY)
+        self.compactHUD = try c.decodeIfPresent(Bool.self, forKey: .compactHUD) ?? false
+        self.playHaptics = try c.decodeIfPresent(Bool.self, forKey: .playHaptics) ?? true
     }
 
     /// Builds the `TinyASRContext` combining `personalDictionary` with optional live window/caret context.
