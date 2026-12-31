@@ -43,6 +43,10 @@ public final class DictationCoordinator: @unchecked Sendable {
     private let modelStore: TinyASRModelStore
     private let settingsStore: DictationSettingsStore
     private let workQueue = DispatchQueue(label: "com.myvoice.asr.worker", qos: .userInitiated)
+    private let pendingLock = NSLock()
+    private var pendingSamples: [Float] = []
+    private var pendingPeakLevel: Float = 0
+    private var drainScheduled = false
     private let maxTotalRecordingSeconds: Double = 600
 
     private var loadedModel: TinyASRModel?
@@ -100,6 +104,7 @@ public final class DictationCoordinator: @unchecked Sendable {
                 let session = try self.makeSession(model: model, settings: settings, liveContext: liveContext)
                 self.activeSession = session
                 self.rotatedSegments.removeAll(keepingCapacity: true)
+                self.clearPendingAudio()
                 self.totalElapsedSeconds = 0
                 self.lastEmittedText = ""
                 self.lastEmitUptime = 0
@@ -116,60 +121,104 @@ public final class DictationCoordinator: @unchecked Sendable {
     }
 
     /// Feeds live 16 kHz mono Float32 samples into the active streaming session.
+    /// Coalesces rapid audio chunks into a single contiguous batch when ASR rescoring is busy
+    /// so `workQueue` never accumulates stale backlogs or stutters.
     public func feedAudio(_ samples16k: [Float], level: Float) {
+        guard !samples16k.isEmpty else { return }
+        let shouldSchedule: Bool = pendingLock.withLock {
+            pendingSamples.append(contentsOf: samples16k)
+            pendingPeakLevel = max(pendingPeakLevel, level)
+            if drainScheduled {
+                return false
+            }
+            drainScheduled = true
+            return true
+        }
+        guard shouldSchedule else { return }
+
         workQueue.async { [weak self] in
-            guard let self, self.isListening, let session = self.activeSession else { return }
-            let events = session.push(samples16k)
-            let chunkSec = Double(samples16k.count) / Double(tinyASRSampleRate)
-            self.totalElapsedSeconds += chunkSec
+            self?.drainPendingAudio()
+        }
+    }
 
-            // Pause-aware safety rotation (Issues #72/#127):
-            // Once past `softLimit` (maxSessionSeconds - 15s), wait for a natural sentence boundary
-            // (EOU > 0.5 or clean commit with empty partials) so we never chop mid-sentence with "...".
-            // Only force-rotate at `hardLimit` (maxSessionSeconds + 35s) if there was no pause at all.
-            if self.activeSettings.maxSessionSeconds > 0, let model = self.loadedModel {
-                let softLimit = max(30, self.activeSettings.maxSessionSeconds - 15)
-                let hardLimit = self.activeSettings.maxSessionSeconds + 35
-                let atNaturalBoundary = events.contains { event in
-                    switch event {
-                    case .endOfUtterance(_, let p): return p > 0.5
-                    case .commit: return session.partialOpenWords.isEmpty && session.partialTailWords.isEmpty
-                    default: return false
-                    }
+    private func drainPendingAudio() {
+        while true {
+            let batch: ([Float], Float)? = pendingLock.withLock {
+                if pendingSamples.isEmpty {
+                    drainScheduled = false
+                    return nil
                 }
-                let shouldRotate = (session.elapsedAudioSeconds >= softLimit && atNaturalBoundary)
-                    || session.elapsedAudioSeconds >= hardLimit
+                let samples = pendingSamples
+                let peak = pendingPeakLevel
+                pendingSamples.removeAll(keepingCapacity: true)
+                pendingPeakLevel = 0
+                return (samples, peak)
+            }
+            guard let (samples16k, level) = batch else { return }
+            guard isListening, let session = activeSession else { continue }
+            processAudioBatch(samples16k, level: level, session: session)
+        }
+    }
 
-                if shouldRotate {
-                    _ = session.finish()
-                    let segment = session.committedText
-                    if !segment.isEmpty {
-                        self.rotatedSegments.append(segment)
-                    }
-                    if let next = try? self.makeSession(model: model, settings: self.activeSettings, liveContext: self.activeLiveContext) {
-                        self.activeSession = next
-                    }
+    private func clearPendingAudio() {
+        pendingLock.withLock {
+            pendingSamples.removeAll(keepingCapacity: true)
+            pendingPeakLevel = 0
+            drainScheduled = false
+        }
+    }
+
+    private func processAudioBatch(_ samples16k: [Float], level: Float, session: TinyASRSession) {
+        let events = session.push(samples16k)
+        let chunkSec = Double(samples16k.count) / Double(tinyASRSampleRate)
+        totalElapsedSeconds += chunkSec
+
+        // Pause-aware safety rotation (Issues #72/#127):
+        // Once past `softLimit` (maxSessionSeconds - 15s), wait for a natural sentence boundary
+        // (EOU > 0.5 or clean commit with empty partials) so we never chop mid-sentence with "...".
+        // Only force-rotate at `hardLimit` (maxSessionSeconds + 35s) if there was no pause at all.
+        if activeSettings.maxSessionSeconds > 0, let model = loadedModel {
+            let softLimit = max(30, activeSettings.maxSessionSeconds - 15)
+            let hardLimit = activeSettings.maxSessionSeconds + 35
+            let atNaturalBoundary = events.contains { event in
+                switch event {
+                case .endOfUtterance(_, let p): return p > 0.5
+                case .commit: return session.partialOpenWords.isEmpty && session.partialTailWords.isEmpty
+                default: return false
                 }
             }
+            let shouldRotate = (session.elapsedAudioSeconds >= softLimit && atNaturalBoundary)
+                || session.elapsedAudioSeconds >= hardLimit
 
-            let combined = self.combinedLiveText()
-            let now = ProcessInfo.processInfo.systemUptime
-            if combined != self.lastEmittedText || (now - self.lastEmitUptime) >= 0.055 {
-                self.lastEmittedText = combined
-                self.lastEmitUptime = now
-                self.emit(DictationSnapshot(
-                    phase: .listening,
-                    liveText: combined,
-                    audioLevel: level,
-                    language: self.activeSession?.language ?? self.activeSettings.language,
-                    elapsedSeconds: self.totalElapsedSeconds
-                ))
+            if shouldRotate {
+                _ = session.finish()
+                let segment = session.committedText
+                if !segment.isEmpty {
+                    rotatedSegments.append(segment)
+                }
+                if let next = try? makeSession(model: model, settings: activeSettings, liveContext: activeLiveContext) {
+                    activeSession = next
+                }
             }
+        }
 
-            if self.totalElapsedSeconds >= self.maxTotalRecordingSeconds && !self.safetyStopFired {
-                self.safetyStopFired = true
-                self.onSafetyLimitReached?()
-            }
+        let combined = combinedLiveText()
+        let now = ProcessInfo.processInfo.systemUptime
+        if combined != lastEmittedText || (now - lastEmitUptime) >= 0.045 {
+            lastEmittedText = combined
+            lastEmitUptime = now
+            emit(DictationSnapshot(
+                phase: .listening,
+                liveText: combined,
+                audioLevel: level,
+                language: activeSession?.language ?? activeSettings.language,
+                elapsedSeconds: totalElapsedSeconds
+            ))
+        }
+
+        if totalElapsedSeconds >= maxTotalRecordingSeconds && !safetyStopFired {
+            safetyStopFired = true
+            onSafetyLimitReached?()
         }
     }
 
@@ -184,17 +233,20 @@ public final class DictationCoordinator: @unchecked Sendable {
                 completion("")
                 return
             }
+            // Flush any final coalesced samples captured right before stop() was pressed.
+            self.drainPendingAudio()
+            let activeForFinish = self.activeSession ?? session
             self.isListening = false
             self.emit(DictationSnapshot(
                 phase: .finalizing,
                 liveText: self.combinedLiveText(),
                 audioLevel: 0,
-                language: session.language,
+                language: activeForFinish.language,
                 elapsedSeconds: self.totalElapsedSeconds
             ))
 
-            _ = session.finish()
-            let lastSegment = session.committedText
+            _ = activeForFinish.finish()
+            let lastSegment = activeForFinish.committedText
             if !lastSegment.isEmpty {
                 self.rotatedSegments.append(lastSegment)
             }
@@ -211,11 +263,13 @@ public final class DictationCoordinator: @unchecked Sendable {
 
     /// Aborts the current session without emitting text.
     public func cancelSession() {
+        clearPendingAudio()
         workQueue.async { [weak self] in
             guard let self else { return }
             self.isListening = false
             self.activeSession = nil
             self.rotatedSegments.removeAll(keepingCapacity: true)
+            self.clearPendingAudio()
             self.emit(DictationSnapshot(phase: .idle, liveText: "", audioLevel: 0, language: self.activeSettings.language, elapsedSeconds: 0))
             self.scheduleIdleUnload()
         }

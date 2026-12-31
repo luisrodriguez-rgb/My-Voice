@@ -103,8 +103,8 @@ public final class AudioCaptureEngine: @unchecked Sendable {
             self.hpPrevOut = 0
         }
 
-        // ~85 ms buffers at 48 kHz give responsive waveform bars without overloading the ASR queue.
-        let tapFrames: AVAudioFrameCount = 4096
+        // ~42 ms buffers at 48 kHz give buttery 60 fps waveform responsiveness without overloading ASR.
+        let tapFrames: AVAudioFrameCount = 2048
         let queue = convertQueue
 
         struct OwnedPCMBuffer: @unchecked Sendable {
@@ -117,6 +117,8 @@ public final class AudioCaptureEngine: @unchecked Sendable {
             let owned = OwnedPCMBuffer(buffer: copied)
             queue.async { [weak self] in
                 guard let self else { return }
+                let stillActive = self.stateLock.withLock { self.isRunning }
+                guard stillActive else { return }
                 guard let samples = self.convertTo16kMono(owned.buffer), !samples.isEmpty else { return }
                 let level = Self.computeNormalizedLevel(samples)
                 onChunk(Chunk(samples16k: samples, level: level))
@@ -157,7 +159,11 @@ public final class AudioCaptureEngine: @unchecked Sendable {
         activeEngine.stop()
         activeEngine.reset()
 
-        convertQueue.sync {
+        // Release converter buffers asynchronously so stop() never stalls the main UI thread.
+        convertQueue.async { [weak self] in
+            guard let self else { return }
+            let restarted = self.stateLock.withLock { self.isRunning }
+            guard !restarted else { return }
             self.converter = nil
             self.targetFormat = nil
             self.reusableOutBuffer = nil
@@ -267,13 +273,15 @@ public final class AudioCaptureEngine: @unchecked Sendable {
         return nil
     }
 
-    /// Computes a visually responsive `[0, 1]` level from 16 kHz Float32 PCM samples.
+    /// Computes a visually responsive `[0, 1]` level from 16 kHz Float32 PCM samples
+    /// using a gentle perceptual curve so both quiet speech and louder emphasis animate smoothly.
     public static func computeNormalizedLevel(_ samples: [Float]) -> Float {
         guard !samples.isEmpty else { return 0 }
         var sumSq: Float = 0
         for s in samples { sumSq += s * s }
         let rms = sqrt(sumSq / Float(samples.count))
-        let scaled = min(1.0, max(0.0, (rms - 0.005) * 6.5))
-        return scaled
+        let floored = max(0.0, rms - 0.004)
+        let normalized = min(1.0, pow(floored * 7.5, 0.72))
+        return normalized
     }
 }

@@ -61,6 +61,7 @@ final class GlobalHotKeyManager {
     // Chord & double-tap & hold state
     private var chordLatched = false
     private var modifierChordWasClean = true
+    private var lastInterveningKeyTime: Date = .distantPast
     private var lastRightOptionTapUp: Date?
     private var rightOptionDownTime: Date?
     private var rightOptionWasClean = false
@@ -142,6 +143,7 @@ final class GlobalHotKeyManager {
 
     private func handleInterveningKeyDown() {
         modifierChordWasClean = false
+        lastInterveningKeyTime = Date()
         rightOptionWasClean = false
         lastRightOptionTapUp = nil
         holdStartTimer?.invalidate()
@@ -153,6 +155,11 @@ final class GlobalHotKeyManager {
     }
 
     private func handleFlagsChanged(rawFlags: UInt, flags: NSEvent.ModifierFlags, keyCode: UInt16) {
+        // Recover automatically if an older shortcut key-up was missed during app/window switches.
+        if !modifierChordWasClean && Date().timeIntervalSince(lastInterveningKeyTime) > 0.45 {
+            modifierChordWasClean = true
+        }
+
         switch activeTrigger {
         case .bothCommands:
             let leftDown = (rawFlags & Self.leftCommandMask) != 0

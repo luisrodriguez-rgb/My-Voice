@@ -42,6 +42,7 @@ enum CaretContextReader {
 
     private static func focusedWindowTitle(pid: pid_t) -> String? {
         let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 0.15)
         var windowRef: CFTypeRef?
         guard AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &windowRef) == .success,
               let windowRef,
@@ -49,6 +50,7 @@ enum CaretContextReader {
             return nil
         }
         let window = unsafeDowncast(windowRef, to: AXUIElement.self)
+        AXUIElementSetMessagingTimeout(window, 0.15)
         var titleRef: CFTypeRef?
         guard AXUIElementCopyAttributeValue(window, kAXTitleAttribute as CFString, &titleRef) == .success,
               let title = titleRef as? String,
@@ -60,6 +62,7 @@ enum CaretContextReader {
 
     private static func rawTextBeforeCaret(pid: pid_t, maxChars: Int) -> String? {
         let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 0.15)
         var focusedRef: CFTypeRef?
         guard AXUIElementCopyAttributeValue(app, kAXFocusedUIElementAttribute as CFString, &focusedRef) == .success,
               let focusedRef,
@@ -67,6 +70,7 @@ enum CaretContextReader {
             return nil
         }
         let focused = unsafeDowncast(focusedRef, to: AXUIElement.self)
+        AXUIElementSetMessagingTimeout(focused, 0.15)
 
         // Never inspect password / secure text fields.
         var subroleRef: CFTypeRef?
