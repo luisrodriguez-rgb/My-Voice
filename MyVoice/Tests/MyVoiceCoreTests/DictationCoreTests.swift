@@ -15,16 +15,19 @@ struct DictationCoreTests {
         let store = DictationSettingsStore(defaults: defaults, key: "settings")
         #expect(store.current.language == "es")
         #expect(store.current.trigger == .bothCommands)
+        #expect(store.current.appearance == .glass)
         #expect(store.current.personalDictionary.contains("MandaLemon"))
 
         let updated = store.update { s in
             s.language = "en"
             s.trigger = .bothOptions
+            s.appearance = .light
             s.personalDictionary = ["MandaLemon", "  ", "Antigravity", "Bun"]
             s.appendTrailingSpace = true
         }
         #expect(updated.language == "en")
         #expect(updated.trigger == .bothOptions)
+        #expect(updated.appearance == .light)
 
         let ctx = updated.buildContext()
         #expect(ctx?.title == "MandaLemon, Antigravity, Bun")
@@ -32,12 +35,14 @@ struct DictationCoreTests {
         let reloaded = DictationSettingsStore(defaults: defaults, key: "settings")
         #expect(reloaded.current.language == "en")
         #expect(reloaded.current.trigger == .bothOptions)
+        #expect(reloaded.current.appearance == .light)
         #expect(reloaded.current.appendTrailingSpace == true)
 
-        // Backward-compatible decoding of older settings JSON missing `trigger`
+        // Backward-compatible decoding of older settings JSON missing `trigger` and `appearance`
         let legacyJSON = #"{"language":"es","personalDictionary":["TinyASR"]}"#.data(using: .utf8)!
         let legacyDecoded = try! JSONDecoder().decode(DictationSettings.self, from: legacyJSON)
         #expect(legacyDecoded.trigger == .bothCommands)
+        #expect(legacyDecoded.appearance == .glass)
         #expect(legacyDecoded.personalDictionary == ["TinyASR"])
     }
 

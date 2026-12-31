@@ -46,6 +46,32 @@ public enum DictationTrigger: String, CaseIterable, Equatable, Sendable, Codable
     }
 }
 
+/// Visual appearance theme for the floating My-Voice dictation HUD.
+public enum DictationAppearance: String, CaseIterable, Equatable, Sendable, Codable {
+    /// Translucent Apple Glass frosted material with specular rim.
+    case glass
+    /// Matte anodized titanium dark capsule.
+    case dark
+    /// Warm tactile porcelain light capsule.
+    case light
+
+    public var displayName: String {
+        switch self {
+        case .glass: return "Traslúcido (Apple Glass)"
+        case .dark: return "Oscuro (Titanio)"
+        case .light: return "Claro (Porcelana)"
+        }
+    }
+
+    public var shortName: String {
+        switch self {
+        case .glass: return "Apple Glass"
+        case .dark: return "Oscuro"
+        case .light: return "Claro"
+        }
+    }
+}
+
 /// User-configurable preferences for My-Voice, persisted in UserDefaults.
 public struct DictationSettings: Equatable, Sendable, Codable {
     /// Active recognition language code within the loaded pack (e.g. `"es"`, `"en"`, `"it"`, `"pt"`).
@@ -74,6 +100,8 @@ public struct DictationSettings: Equatable, Sendable, Codable {
     public var avoidBluetoothMic: Bool
     /// Read active window title + up to 500 chars before caret (excluding password fields) as Context Biasing.
     public var useLiveWindowContext: Bool
+    /// Visual theme of the floating dictation HUD (Apple Glass, Dark Titanium, or Light Porcelain).
+    public var appearance: DictationAppearance
 
     public static let defaultDictionary: [String] = [
         "MandaLemon",
@@ -101,7 +129,8 @@ public struct DictationSettings: Equatable, Sendable, Codable {
         idleUnloadSeconds: Double = 300,
         preferredMicrophoneUID: String? = nil,
         avoidBluetoothMic: Bool = true,
-        useLiveWindowContext: Bool = true
+        useLiveWindowContext: Bool = true,
+        appearance: DictationAppearance = .glass
     ) {
         self.language = language
         self.modelPackName = modelPackName
@@ -116,12 +145,13 @@ public struct DictationSettings: Equatable, Sendable, Codable {
         self.preferredMicrophoneUID = preferredMicrophoneUID
         self.avoidBluetoothMic = avoidBluetoothMic
         self.useLiveWindowContext = useLiveWindowContext
+        self.appearance = appearance
     }
 
     private enum CodingKeys: String, CodingKey {
         case language, modelPackName, trigger, personalDictionary, contextScore,
              beamWidth, appendTrailingSpace, playSounds, maxSessionSeconds, idleUnloadSeconds,
-             preferredMicrophoneUID, avoidBluetoothMic, useLiveWindowContext
+             preferredMicrophoneUID, avoidBluetoothMic, useLiveWindowContext, appearance
     }
 
     public init(from decoder: Decoder) throws {
@@ -139,6 +169,7 @@ public struct DictationSettings: Equatable, Sendable, Codable {
         self.preferredMicrophoneUID = try c.decodeIfPresent(String.self, forKey: .preferredMicrophoneUID)
         self.avoidBluetoothMic = try c.decodeIfPresent(Bool.self, forKey: .avoidBluetoothMic) ?? true
         self.useLiveWindowContext = try c.decodeIfPresent(Bool.self, forKey: .useLiveWindowContext) ?? true
+        self.appearance = try c.decodeIfPresent(DictationAppearance.self, forKey: .appearance) ?? .glass
     }
 
     /// Builds the `TinyASRContext` combining `personalDictionary` with optional live window/caret context.
