@@ -431,8 +431,8 @@ struct DictationCapsuleView: View {
         return true
     }
 
-    private var pillWidth: CGFloat { showCompactPill ? 186 : 512 }
-    private var pillHeight: CGFloat { showCompactPill ? 56 : 78 }
+    private var pillWidth: CGFloat { showCompactPill ? 208 : 512 }
+    private var pillHeight: CGFloat { showCompactPill ? 54 : 78 }
 
     var body: some View {
         ZStack {
@@ -582,14 +582,16 @@ struct DictationCapsuleView: View {
     private var compactContent: some View {
         HStack(spacing: 10) {
             leftIndicator(compact: true)
-                .frame(width: 42, height: 30)
+                .frame(width: 40, height: 28)
 
             Text(formatTime(elapsedSeconds))
-                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                .font(.system(size: 11.5, weight: .medium, design: .monospaced))
                 .foregroundStyle(mutedMetaColor)
                 .monospacedDigit()
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
 
-            Spacer(minLength: 0)
+            Spacer(minLength: 4)
 
             if phase == .listening {
                 HStack(spacing: 6) {
@@ -669,6 +671,8 @@ struct DictationCapsuleView: View {
                             .font(.system(size: 10.5, weight: .medium, design: .monospaced))
                             .foregroundStyle(mutedMetaColor)
                             .monospacedDigit()
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                     }
                     Spacer(minLength: 0)
                 }
