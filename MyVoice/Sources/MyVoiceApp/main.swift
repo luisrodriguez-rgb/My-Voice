@@ -16,9 +16,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private var statusItem: NSStatusItem!
     private var toggleMenuItem: NSMenuItem!
+    private var appearanceMenu: NSMenu!
     private var microphoneMenu: NSMenu!
     private var historyMenu: NSMenu!
     private var preferencesWindow: NSWindow?
+    private var preferencesVM: PreferencesViewModel?
     private var escapeMonitor: Any?
     private var isRecording = false
     private var sessionGeneration: UInt64 = 0
@@ -30,6 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         setupHUDCallbacks()
         setupCoordinatorCallbacks()
         applyTrigger(settingsStore.current.trigger)
+        applyAppearance(settingsStore.current.appearance)
 
         // Warm up the model silently in the background so the very first trigger press is instant.
         coordinator.preloadModel { _ in }
@@ -70,6 +73,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let langParent = NSMenuItem(title: "Idioma", action: nil, keyEquivalent: "")
         langParent.submenu = langSubmenu
         menu.addItem(langParent)
+
+        appearanceMenu = NSMenu()
+        for mode in DictationAppearance.allCases {
+            let item = NSMenuItem(title: mode.displayName, action: #selector(selectAppearanceAction(_:)), keyEquivalent: "")
+            item.representedObject = mode.rawValue
+            item.target = self
+            item.state = (settingsStore.current.appearance == mode) ? .on : .off
+            appearanceMenu.addItem(item)
+        }
+        appearanceMenu.addItem(.separator())
+        let previewItem = NSMenuItem(title: "Probar HUD en pantalla", action: #selector(previewHUDAction), keyEquivalent: "")
+        previewItem.target = self
+        appearanceMenu.addItem(previewItem)
+
+        let appearanceParent = NSMenuItem(title: "Apariencia del HUD", action: nil, keyEquivalent: "")
+        appearanceParent.submenu = appearanceMenu
+        menu.addItem(appearanceParent)
 
         microphoneMenu = NSMenu()
         microphoneMenu.delegate = self
@@ -138,6 +158,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self.cancelDictation()
             }
         )
+    }
+
+    private func applyAppearance(_ appearance: DictationAppearance) {
+        hud.viewModel.appearance = appearance
+        if let appearanceMenu {
+            for item in appearanceMenu.items {
+                if let raw = item.representedObject as? String {
+                    item.state = (raw == appearance.rawValue) ? .on : .off
+                }
+            }
+        }
+        preferencesVM?.reloadFromStore()
     }
 
     private func startMenuTitle() -> String {
@@ -373,11 +405,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let img = NSImage(systemSymbolName: symbol, accessibilityDescription: "My-Voice")
         img?.isTemplate = !recording
         button.image = img
-        button.contentTintColor = recording ? .systemRed : nil
+        button.contentTintColor = recording ? MyVoicePalette.vermilionNS : nil
     }
 
     @objc private func toggleDictationAction() {
         toggleDictation()
+    }
+
+    @objc private func selectAppearanceAction(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String,
+              let mode = DictationAppearance(rawValue: raw) else { return }
+        _ = settingsStore.update { $0.appearance = mode }
+        applyAppearance(mode)
+        hud.showThemePreview()
+    }
+
+    @objc private func previewHUDAction() {
+        hud.showThemePreview()
     }
 
     @objc private func selectLanguageAction(_ sender: NSMenuItem) {
@@ -409,14 +453,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func openPreferences() {
         if let existing = preferencesWindow {
+            preferencesVM?.reloadFromStore()
             NSApp.activate(ignoringOtherApps: true)
             existing.makeKeyAndOrderFront(nil)
             return
         }
 
-        let vm = PreferencesViewModel(store: settingsStore) { [weak self] newTrigger in
-            self?.applyTrigger(newTrigger)
-        }
+        let vm = PreferencesViewModel(
+            store: settingsStore,
+            onTriggerChanged: { [weak self] newTrigger in
+                self?.applyTrigger(newTrigger)
+            },
+            onAppearanceChanged: { [weak self] newAppearance in
+                self?.applyAppearance(newAppearance)
+            },
+            onPreviewHUD: { [weak self] in
+                self?.hud.showThemePreview()
+            }
+        )
+        self.preferencesVM = vm
         let hosting = NSHostingController(rootView: PreferencesView(vm: vm))
         let window = NSWindow(contentViewController: hosting)
         window.title = "Preferencias de My-Voice"

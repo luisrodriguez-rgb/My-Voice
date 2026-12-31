@@ -8,6 +8,8 @@ import MyVoiceCore
 final class PreferencesViewModel: ObservableObject {
     private let store: DictationSettingsStore
     private let onTriggerChanged: @MainActor (DictationTrigger) -> Void
+    private let onAppearanceChanged: @MainActor (DictationAppearance) -> Void
+    private let onPreviewHUD: @MainActor () -> Void
 
     @Published var settings: DictationSettings
     @Published var newWord: String = ""
@@ -25,10 +27,14 @@ final class PreferencesViewModel: ObservableObject {
 
     init(
         store: DictationSettingsStore,
-        onTriggerChanged: @escaping @MainActor (DictationTrigger) -> Void
+        onTriggerChanged: @escaping @MainActor (DictationTrigger) -> Void,
+        onAppearanceChanged: @escaping @MainActor (DictationAppearance) -> Void,
+        onPreviewHUD: @escaping @MainActor () -> Void
     ) {
         self.store = store
         self.onTriggerChanged = onTriggerChanged
+        self.onAppearanceChanged = onAppearanceChanged
+        self.onPreviewHUD = onPreviewHUD
         self.settings = store.current
         refreshPermissions()
         refreshLaunchAtLogin()
@@ -58,13 +64,24 @@ final class PreferencesViewModel: ObservableObject {
         }
     }
 
-    func persist(triggerDidChange: Bool = false) {
+    func persist(triggerDidChange: Bool = false, appearanceDidChange: Bool = false) {
         _ = store.update { current in
             current = settings
         }
         if triggerDidChange {
             onTriggerChanged(settings.trigger)
         }
+        if appearanceDidChange {
+            onAppearanceChanged(settings.appearance)
+        }
+    }
+
+    func previewHUD() {
+        onPreviewHUD()
+    }
+
+    func reloadFromStore() {
+        settings = store.current
     }
 
     func addWord() {
@@ -103,8 +120,10 @@ struct PreferencesView: View {
                 .tabItem { Label("Permisos", systemImage: "lock.shield") }
         }
         .padding(18)
-        .frame(width: 540, height: 495)
+        .frame(width: 560, height: 590)
+        .tint(MyVoicePalette.vermilion)
         .onAppear {
+            vm.reloadFromStore()
             vm.refreshPermissions()
             vm.refreshLaunchAtLogin()
         }
@@ -112,6 +131,54 @@ struct PreferencesView: View {
 
     private var generalTab: some View {
         Form {
+            Section("Apariencia del HUD flotante") {
+                Picker("Estilo visual", selection: $vm.settings.appearance) {
+                    ForEach(DictationAppearance.allCases, id: \.self) { mode in
+                        Text(mode.displayName).tag(mode)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .onChange(of: vm.settings.appearance) { _ in
+                    vm.persist(appearanceDidChange: true)
+                }
+
+                VStack(spacing: 10) {
+                    ZStack {
+                        previewBackdrop
+                        DictationCapsuleView(
+                            appearance: vm.settings.appearance,
+                            phase: .listening,
+                            statusBanner: nil,
+                            headerTitle: "Escuchando · \(vm.settings.trigger.shortLabel)",
+                            displayText: "Dictado local en tiempo real, sin nube.",
+                            language: vm.settings.language,
+                            elapsedSeconds: 12,
+                            audioLevel: 0.42,
+                            stopHint: vm.settings.trigger.stopHint,
+                            isAnimating: true,
+                            useRealBehindWindowGlass: false,
+                            onStop: nil,
+                            onCancel: nil
+                        )
+                        .scaleEffect(0.84)
+                    }
+                    .frame(height: 102)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+                    HStack {
+                        Text("Incluye animaciones de entrada/salida y ondas reactivas a tu voz.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Probar HUD en pantalla") {
+                            vm.previewHUD()
+                        }
+                        .controlSize(.small)
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+
             Section("Activación global") {
                 Picker("Atajo de dictado", selection: $vm.settings.trigger) {
                     ForEach(DictationTrigger.allCases, id: \.self) { mode in
@@ -257,6 +324,34 @@ struct PreferencesView: View {
                 Spacer()
                 Button("Actualizar estado") { vm.refreshPermissions() }
             }
+        }
+    }
+
+    @ViewBuilder
+    private var previewBackdrop: some View {
+        switch vm.settings.appearance {
+        case .glass:
+            LinearGradient(
+                colors: [
+                    Color(red: 0.25, green: 0.22, blue: 0.20),
+                    Color(red: 0.12, green: 0.13, blue: 0.16),
+                    Color(red: 0.22, green: 0.15, blue: 0.13)
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        case .dark:
+            LinearGradient(
+                colors: [Color(red: 0.17, green: 0.18, blue: 0.20), Color(red: 0.10, green: 0.10, blue: 0.12)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        case .light:
+            LinearGradient(
+                colors: [Color(red: 0.88, green: 0.87, blue: 0.84), Color(red: 0.82, green: 0.81, blue: 0.78)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
         }
     }
 
