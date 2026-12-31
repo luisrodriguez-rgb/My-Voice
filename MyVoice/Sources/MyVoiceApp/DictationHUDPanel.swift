@@ -8,6 +8,7 @@ enum MyVoicePalette {
     static let vermilion = Color(red: 0.910, green: 0.290, blue: 0.153)
     static let vermilionBright = Color(red: 0.985, green: 0.435, blue: 0.290)
     static let vermilionDeep = Color(red: 0.780, green: 0.215, blue: 0.100)
+    static let warmAmber = Color(red: 0.953, green: 0.651, blue: 0.212)
     static let warmPorcelain = Color(red: 0.957, green: 0.949, blue: 0.929)
     static let brushedSand = Color(red: 0.784, green: 0.722, blue: 0.616)
     static let titaniumInk = Color(red: 0.078, green: 0.082, blue: 0.094)
@@ -21,6 +22,7 @@ final class DictationHUDViewModel: ObservableObject {
     @Published var statusBanner: String?
     @Published var trigger: DictationTrigger = .bothCommands
     @Published var appearance: DictationAppearance = .glass
+    @Published var compactMode: Bool = false
     @Published var isPresented: Bool = false
     /// Fast-attack / silky-release envelope smoothed for organic 60 fps bar surge.
     @Published var smoothedLevel: Double = 0
@@ -35,9 +37,10 @@ final class DictationHUDViewModel: ObservableObject {
 }
 
 /// Non-activating floating capsule HUD displaying the 6-bar dual-tone waveform,
-/// live streaming transcript, and tactile vermilion send button without ever stealing focus.
+/// optional compact mini-pill mode, silent-microphone alert, live streaming transcript,
+/// and remembered custom screen position when dragged by the user.
 @MainActor
-final class DictationHUDPanel {
+final class DictationHUDPanel: NSObject, NSWindowDelegate {
     private static let panelWidth: CGFloat = 564
     private static let panelHeight: CGFloat = 128
 
@@ -47,12 +50,18 @@ final class DictationHUDPanel {
     private var demoTimer: Timer?
     private var orderOutWorkItem: DispatchWorkItem?
     private var isPanelVisible = false
+    private var isProgrammaticMove = false
     private var visibilityGeneration: UInt64 = 0
+
+    var positionPreset: HUDPosition = .bottomCenter
+    var customOriginNormalized: CGPoint?
 
     var onStopTapped: (() -> Void)?
     var onCancelTapped: (() -> Void)?
+    /// Fired when the user manually drags the HUD to a new screen location (normalized `[0, 1]` inside `visibleFrame`).
+    var onCustomPositionChanged: ((Double, Double) -> Void)?
 
-    init() {
+    override init() {
         let initialRect = NSRect(x: 0, y: 0, width: Self.panelWidth, height: Self.panelHeight)
         let p = NSPanel(
             contentRect: initialRect,
@@ -72,6 +81,8 @@ final class DictationHUDPanel {
         p.becomesKeyOnlyIfNeeded = true
 
         self.panel = p
+        super.init()
+        p.delegate = self
 
         let rootView = DictationHUDContainerView(
             model: viewModel,
@@ -81,6 +92,18 @@ final class DictationHUDPanel {
         let hosting = NSHostingView(rootView: rootView)
         hosting.frame = initialRect
         p.contentView = hosting
+    }
+
+    func applyPlacement(position: HUDPosition, customX: Double?, customY: Double?) {
+        self.positionPreset = position
+        if let x = customX, let y = customY {
+            self.customOriginNormalized = CGPoint(x: x, y: y)
+        } else {
+            self.customOriginNormalized = nil
+        }
+        if isPanelVisible {
+            positionPanel()
+        }
     }
 
     func update(snapshot: DictationSnapshot) {
@@ -118,7 +141,7 @@ final class DictationHUDPanel {
     }
 
     /// Shows an interactive 3.4-second animated preview on desktop so the user can test
-    /// entry/exit springs, voice-reactive waveform motion, and Glass/Dark/Light themes live.
+    /// entry/exit springs, compact mode, position, voice-reactive motion, and Glass/Dark/Light themes live.
     func showThemePreview() {
         guard viewModel.snapshot.phase == .idle else { return }
         stopDemoTimer()
@@ -151,7 +174,6 @@ final class DictationHUDPanel {
                     self.animateOut()
                     return
                 }
-                // Simulate natural speech cadence with voice swells and short pauses.
                 let wave = max(0.08, 0.45 + 0.38 * sin(t * 5.2) * cos(t * 2.1) + 0.14 * sin(t * 11.3))
                 self.viewModel.ingestLevel(Float(wave))
                 self.viewModel.snapshot.elapsedSeconds = t
@@ -167,7 +189,23 @@ final class DictationHUDPanel {
         animateOut(clearBannerOnComplete: true)
     }
 
-    // MARK: - Smooth Non-Stuttering Show / Hide
+    // MARK: - NSWindowDelegate (Remember User Drag Position)
+
+    func windowDidMove(_ notification: Notification) {
+        guard !isProgrammaticMove, isPanelVisible else { return }
+        guard let screen = panel.screen ?? NSScreen.main else { return }
+        let visible = screen.visibleFrame
+        let maxX = max(1, visible.width - Self.panelWidth)
+        let maxY = max(1, visible.height - Self.panelHeight)
+        let normX = min(1.0, max(0.0, Double((panel.frame.origin.x - visible.minX) / maxX)))
+        let normY = min(1.0, max(0.0, Double((panel.frame.origin.y - visible.minY) / maxY)))
+
+        positionPreset = .custom
+        customOriginNormalized = CGPoint(x: normX, y: normY)
+        onCustomPositionChanged?(normX, normY)
+    }
+
+    // MARK: - Smooth Non-Stuttering Show / Hide & Placement
 
     private func presentIfNeeded() {
         orderOutWorkItem?.cancel()
@@ -175,11 +213,10 @@ final class DictationHUDPanel {
         visibilityGeneration &+= 1
 
         if !isPanelVisible {
-            positionNearBottomCenter()
+            positionPanel()
             panel.orderFrontRegardless()
             isPanelVisible = true
             viewModel.isPresented = false
-            // Trigger spring on the next run-loop tick so SwiftUI animates from initial off-scale state.
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.isPanelVisible else { return }
                 withAnimation(.spring(response: 0.32, dampingFraction: 0.78, blendDuration: 0.08)) {
@@ -226,13 +263,50 @@ final class DictationHUDPanel {
         demoTimer = nil
     }
 
-    private func positionNearBottomCenter() {
+    private func positionPanel() {
         let mouseLocation = NSEvent.mouseLocation
         let screen = NSScreen.screens.first(where: { NSMouseInRect(mouseLocation, $0.frame, false) }) ?? NSScreen.main
         guard let visible = screen?.visibleFrame else { return }
-        let x = visible.midX - Self.panelWidth / 2
-        let y = visible.minY + 22
-        panel.setFrame(NSRect(x: x, y: y, width: Self.panelWidth, height: Self.panelHeight), display: true)
+
+        let targetOrigin: CGPoint
+        switch positionPreset {
+        case .bottomCenter:
+            targetOrigin = CGPoint(
+                x: visible.midX - Self.panelWidth / 2,
+                y: visible.minY + 18
+            )
+
+        case .topCenter:
+            // Rests cleanly right beneath the macOS menu bar / notch without touching it.
+            targetOrigin = CGPoint(
+                x: visible.midX - Self.panelWidth / 2,
+                y: visible.maxY - Self.panelHeight - 6
+            )
+
+        case .followCursor:
+            // Position centered horizontally on the cursor, gently offset below (or above if near screen bottom).
+            let rawX = mouseLocation.x - Self.panelWidth / 2
+            let preferredY = mouseLocation.y - Self.panelHeight - 16
+            let rawY = preferredY < visible.minY + 8 ? (mouseLocation.y + 18) : preferredY
+            let clampedX = min(max(visible.minX + 8, rawX), visible.maxX - Self.panelWidth - 8)
+            let clampedY = min(max(visible.minY + 8, rawY), visible.maxY - Self.panelHeight - 8)
+            targetOrigin = CGPoint(x: clampedX, y: clampedY)
+
+        case .custom:
+            if let norm = customOriginNormalized {
+                let maxX = max(0, visible.width - Self.panelWidth)
+                let maxY = max(0, visible.height - Self.panelHeight)
+                let x = visible.minX + CGFloat(min(1, max(0, norm.x))) * maxX
+                let y = visible.minY + CGFloat(min(1, max(0, norm.y))) * maxY
+                targetOrigin = CGPoint(x: x, y: y)
+            } else {
+                targetOrigin = CGPoint(x: visible.midX - Self.panelWidth / 2, y: visible.minY + 18)
+            }
+        }
+
+        isProgrammaticMove = true
+        panel.setFrame(NSRect(origin: targetOrigin, size: NSSize(width: Self.panelWidth, height: Self.panelHeight)), display: true)
+        isProgrammaticMove = false
     }
 }
 
@@ -270,7 +344,9 @@ private struct DictationHUDContainerView: View {
         ZStack {
             DictationCapsuleView(
                 appearance: model.appearance,
+                compactMode: model.compactMode,
                 phase: model.snapshot.phase,
+                isMicrophoneSilent: model.snapshot.isMicrophoneSilent,
                 statusBanner: model.statusBanner,
                 headerTitle: headerTitle,
                 displayText: displayText,
@@ -293,7 +369,11 @@ private struct DictationHUDContainerView: View {
     private var headerTitle: String {
         switch model.snapshot.phase {
         case .loadingModel: return "Cargando modelo local…"
-        case .listening: return "Escuchando · \(model.trigger.shortLabel)"
+        case .listening:
+            if model.snapshot.isMicrophoneSilent {
+                return "Micrófono sin señal · \(model.trigger.shortLabel)"
+            }
+            return "Escuchando · \(model.trigger.shortLabel)"
         case .finalizing: return "Insertando texto…"
         case .error: return "Aviso"
         case .idle: return ""
@@ -304,20 +384,29 @@ private struct DictationHUDContainerView: View {
         switch model.snapshot.phase {
         case .error(let msg): return msg
         case .loadingModel: return "Preparando TinyASR 100% offline"
-        case .listening, .finalizing:
+        case .listening:
+            if model.snapshot.isMicrophoneSilent {
+                return "No se detecta voz · revisa el micrófono"
+            }
             return model.snapshot.liveText.isEmpty
                 ? "Dictado local en tiempo real, sin nube."
+                : model.snapshot.liveText
+        case .finalizing:
+            return model.snapshot.liveText.isEmpty
+                ? "Finalizando…"
                 : model.snapshot.liveText
         case .idle: return ""
         }
     }
 }
 
-// MARK: - Reusable Capsule Pill (Used by both Live HUD and Preferences Live Preview)
+// MARK: - Reusable Capsule Pill (Full & Compact Mini-Pill; Used by Live HUD and Preferences)
 
 struct DictationCapsuleView: View {
     let appearance: DictationAppearance
+    let compactMode: Bool
     let phase: DictationSnapshot.Phase
+    let isMicrophoneSilent: Bool
     let statusBanner: String?
     let headerTitle: String
     let displayText: String
@@ -333,7 +422,17 @@ struct DictationCapsuleView: View {
     @State private var isStopHovered = false
     @State private var isCancelHovered = false
 
-    private let pillHeight: CGFloat = 78
+    /// Automatically expands out of compact mini-pill when showing a banner, error, or silent-mic alert.
+    private var showCompactPill: Bool {
+        guard compactMode else { return false }
+        if statusBanner != nil && phase == .idle { return false }
+        if case .error = phase { return false }
+        if isMicrophoneSilent { return false }
+        return true
+    }
+
+    private var pillWidth: CGFloat { showCompactPill ? 186 : 512 }
+    private var pillHeight: CGFloat { showCompactPill ? 56 : 78 }
 
     var body: some View {
         ZStack {
@@ -342,15 +441,19 @@ struct DictationCapsuleView: View {
             if let banner = statusBanner, phase == .idle {
                 bannerContent(banner)
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
+            } else if showCompactPill {
+                compactContent
             } else {
-                activeContent
+                fullContent
             }
         }
-        .frame(width: 512, height: pillHeight)
+        .frame(width: pillWidth, height: pillHeight)
         .clipShape(Capsule(style: .continuous))
         .overlay(capsuleBorder)
         .shadow(color: shadowColor, radius: 18, x: 0, y: 9)
         .shadow(color: Color.black.opacity(appearance == .light ? 0.08 : 0.28), radius: 4, x: 0, y: 2)
+        .animation(.spring(response: 0.30, dampingFraction: 0.80), value: showCompactPill)
+        .animation(.easeOut(duration: 0.20), value: isMicrophoneSilent)
     }
 
     @ViewBuilder
@@ -370,7 +473,6 @@ struct DictationCapsuleView: View {
                         endPoint: .bottomTrailing
                     )
                 }
-                // Subtle translucent smoke layer preserves glass depth and high text contrast on any wallpaper.
                 LinearGradient(
                     colors: [
                         Color(red: 0.16, green: 0.165, blue: 0.18).opacity(0.32),
@@ -405,50 +507,55 @@ struct DictationCapsuleView: View {
 
     @ViewBuilder
     private var capsuleBorder: some View {
-        switch appearance {
-        case .glass:
+        if isMicrophoneSilent && phase == .listening {
             Capsule(style: .continuous)
-                .strokeBorder(
-                    LinearGradient(
-                        colors: [
-                            Color.white.opacity(0.48),
-                            Color.white.opacity(0.14),
-                            Color.white.opacity(0.28)
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    ),
-                    lineWidth: 1.2
-                )
+                .strokeBorder(MyVoicePalette.warmAmber.opacity(0.75), lineWidth: 1.35)
+        } else {
+            switch appearance {
+            case .glass:
+                Capsule(style: .continuous)
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [
+                                Color.white.opacity(0.48),
+                                Color.white.opacity(0.14),
+                                Color.white.opacity(0.28)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        lineWidth: 1.2
+                    )
 
-        case .dark:
-            Capsule(style: .continuous)
-                .strokeBorder(
-                    LinearGradient(
-                        colors: [
-                            Color.white.opacity(0.24),
-                            Color.white.opacity(0.06),
-                            Color.white.opacity(0.14)
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    ),
-                    lineWidth: 1.15
-                )
+            case .dark:
+                Capsule(style: .continuous)
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [
+                                Color.white.opacity(0.24),
+                                Color.white.opacity(0.06),
+                                Color.white.opacity(0.14)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        lineWidth: 1.15
+                    )
 
-        case .light:
-            Capsule(style: .continuous)
-                .strokeBorder(
-                    LinearGradient(
-                        colors: [
-                            Color.white.opacity(0.95),
-                            Color.black.opacity(0.12)
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    ),
-                    lineWidth: 1.1
-                )
+            case .light:
+                Capsule(style: .continuous)
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [
+                                Color.white.opacity(0.95),
+                                Color.black.opacity(0.12)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        lineWidth: 1.1
+                    )
+            }
         }
     }
 
@@ -471,18 +578,82 @@ struct DictationCapsuleView: View {
         .padding(.horizontal, 22)
     }
 
-    private var activeContent: some View {
+    // Ultra-clean mini-pill: 6-bar animated waveform + compact cancel + vermilion ↑
+    private var compactContent: some View {
+        HStack(spacing: 10) {
+            leftIndicator(compact: true)
+                .frame(width: 42, height: 30)
+
+            Text(formatTime(elapsedSeconds))
+                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                .foregroundStyle(mutedMetaColor)
+                .monospacedDigit()
+
+            Spacer(minLength: 0)
+
+            if phase == .listening {
+                HStack(spacing: 6) {
+                    if let onCancel {
+                        Button(action: onCancel) {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 9.5, weight: .bold))
+                                .foregroundStyle(cancelIconColor)
+                                .frame(width: 22, height: 22)
+                                .background(cancelBgColor.opacity(isCancelHovered ? 1.0 : 0.72))
+                                .clipShape(Circle())
+                                .scaleEffect(isCancelHovered ? 1.06 : 1.0)
+                                .animation(.spring(response: 0.22, dampingFraction: 0.72), value: isCancelHovered)
+                        }
+                        .buttonStyle(.plain)
+                        .onHover { isCancelHovered = $0 }
+                        .help("Cancelar (Esc)")
+                    }
+
+                    Button(action: { onStop?() }) {
+                        ZStack {
+                            Circle()
+                                .fill(
+                                    LinearGradient(
+                                        colors: [MyVoicePalette.vermilionBright, MyVoicePalette.vermilion],
+                                        startPoint: .top,
+                                        endPoint: .bottom
+                                    )
+                                )
+                                .frame(width: 32, height: 32)
+                                .shadow(
+                                    color: MyVoicePalette.vermilion.opacity(isStopHovered ? 0.55 : 0.32),
+                                    radius: isStopHovered ? 8 : 5,
+                                    x: 0,
+                                    y: 2
+                                )
+
+                            Image(systemName: "arrow.up")
+                                .font(.system(size: 13.5, weight: .bold))
+                                .foregroundStyle(Color.white)
+                        }
+                        .scaleEffect(isStopHovered ? 1.07 : 1.0)
+                        .animation(.spring(response: 0.22, dampingFraction: 0.72), value: isStopHovered)
+                    }
+                    .buttonStyle(.plain)
+                    .onHover { isStopHovered = $0 }
+                    .help(stopHint)
+                }
+            }
+        }
+        .padding(.leading, 18)
+        .padding(.trailing, 13)
+    }
+
+    private var fullContent: some View {
         HStack(spacing: 15) {
-            // Left: Signature 6-bar dual-tone waveform (3 Vermilion + 3 Brushed Silver/Graphite)
-            leftIndicator
+            leftIndicator(compact: false)
                 .frame(width: 46, height: 40)
 
-            // Center: Crisp typography + compact telemetry
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 7) {
                     Text(headerTitle)
                         .font(.system(size: 12.5, weight: .semibold))
-                        .foregroundStyle(secondaryHeaderColor)
+                        .foregroundStyle(isMicrophoneSilent ? MyVoicePalette.warmAmber : secondaryHeaderColor)
                         .lineLimit(1)
 
                     Text(language.uppercased())
@@ -504,14 +675,13 @@ struct DictationCapsuleView: View {
 
                 Text(displayText)
                     .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(primaryTextColor)
+                    .foregroundStyle(isMicrophoneSilent ? MyVoicePalette.warmAmber : primaryTextColor)
                     .lineLimit(1)
                     .truncationMode(.head)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .animation(.easeOut(duration: 0.12), value: displayText)
             }
 
-            // Right: Tactile Cancel + Iconic Signal Vermilion ↑ Action Button
             if phase == .listening {
                 HStack(spacing: 8) {
                     if let onCancel {
@@ -566,20 +736,33 @@ struct DictationCapsuleView: View {
     }
 
     @ViewBuilder
-    private var leftIndicator: some View {
+    private func leftIndicator(compact: Bool) -> some View {
         switch phase {
         case .listening:
-            DualToneWaveformView(
-                level: audioLevel,
-                mode: .listening,
-                appearance: appearance,
-                isActive: isAnimating
-            )
+            if isMicrophoneSilent {
+                ZStack {
+                    Circle()
+                        .fill(MyVoicePalette.warmAmber.opacity(0.18))
+                        .frame(width: 36, height: 36)
+                    Image(systemName: "mic.slash.fill")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(MyVoicePalette.warmAmber)
+                }
+            } else {
+                DualToneWaveformView(
+                    level: audioLevel,
+                    mode: .listening,
+                    appearance: appearance,
+                    compact: compact,
+                    isActive: isAnimating
+                )
+            }
         case .loadingModel, .finalizing:
             DualToneWaveformView(
                 level: 0.35,
                 mode: .processing,
                 appearance: appearance,
+                compact: compact,
                 isActive: isAnimating
             )
         case .error:
@@ -676,10 +859,9 @@ private struct DualToneWaveformView: View {
     let level: Double
     let mode: Mode
     let appearance: DictationAppearance
+    let compact: Bool
     let isActive: Bool
 
-    // Exact silhouette ratios matching the My-Voice Hero Banner:
-    // Left 3 (Vermilion): short, medium, tallest | Right 3 (Silver/Charcoal): medium, tall, short
     private static let baseWeights: [Double] = [0.30, 0.62, 1.00, 0.56, 0.80, 0.34]
     private static let harmonicSpeeds: [Double] = [4.6, 6.1, 5.3, 6.7, 5.0, 4.3]
     private static let phaseOffsets: [Double] = [0.0, 0.95, 1.90, 2.85, 3.80, 4.75]
@@ -688,21 +870,20 @@ private struct DualToneWaveformView: View {
         TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: !isActive)) { timeline in
             let t = timeline.date.timeIntervalSinceReferenceDate
             ZStack {
-                // Soft voice-reactive vermilion micro-glow behind the left 3 acoustic bars.
                 if mode == .listening {
                     Circle()
                         .fill(MyVoicePalette.vermilion.opacity(0.10 + level * 0.28))
-                        .frame(width: 28 + level * 14, height: 28 + level * 14)
-                        .blur(radius: 10)
-                        .offset(x: -8)
+                        .frame(width: (compact ? 22 : 28) + level * 12, height: (compact ? 22 : 28) + level * 12)
+                        .blur(radius: 9)
+                        .offset(x: -7)
                 }
 
-                HStack(spacing: 3.4) {
+                HStack(spacing: compact ? 2.8 : 3.4) {
                     ForEach(0..<6, id: \.self) { i in
                         let height = barHeight(index: i, time: t)
                         Capsule(style: .continuous)
                             .fill(barGradient(index: i))
-                            .frame(width: 4.2, height: height)
+                            .frame(width: compact ? 3.6 : 4.2, height: height)
                     }
                 }
             }
@@ -710,8 +891,8 @@ private struct DualToneWaveformView: View {
     }
 
     private func barHeight(index i: Int, time t: TimeInterval) -> CGFloat {
-        let minH: Double = 7.0
-        let maxH: Double = 36.0
+        let minH: Double = compact ? 5.5 : 7.0
+        let maxH: Double = compact ? 26.0 : 36.0
         let weight = Self.baseWeights[i]
 
         switch mode {
@@ -720,14 +901,12 @@ private struct DualToneWaveformView: View {
             let secondary = 0.5 + 0.5 * cos(t * (Self.harmonicSpeeds[i] * 0.58) - Double(i) * 0.7)
             let organic = wave * 0.72 + secondary * 0.28
 
-            // Gentle living idle breathing (22%–36%) + dramatic expressive voice surge up to 100%.
             let idleFraction = weight * (0.28 + 0.14 * organic)
             let voiceBoost = level * (0.58 + 0.42 * organic) * (0.65 + 0.35 * weight)
             let combined = min(1.0, max(0.16, idleFraction + voiceBoost))
             return CGFloat(minH + combined * (maxH - minH))
 
         case .processing:
-            // Smooth left-to-right scanning pulse across the 6 bars while loading or finalizing.
             let scan = 0.5 + 0.5 * sin(t * 6.5 - Double(i) * 0.65)
             let combined = 0.22 + scan * 0.56 * (0.55 + 0.45 * weight)
             return CGFloat(minH + combined * (maxH - minH))
@@ -736,14 +915,12 @@ private struct DualToneWaveformView: View {
 
     private func barGradient(index i: Int) -> LinearGradient {
         if i < 3 {
-            // Left 3 bars: Signal Vermilion
             return LinearGradient(
                 colors: [MyVoicePalette.vermilionBright, MyVoicePalette.vermilion, MyVoicePalette.vermilionDeep],
                 startPoint: .top,
                 endPoint: .bottom
             )
         } else {
-            // Right 3 bars: Brushed Warm Silver (Glass / Dark) or Anodized Graphite (Light)
             switch appearance {
             case .glass, .dark:
                 return LinearGradient(

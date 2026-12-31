@@ -12,11 +12,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let audioCapture = AudioCaptureEngine()
     private let hotKeyManager = GlobalHotKeyManager()
     private let hud = DictationHUDPanel()
+    private let feedback = FeedbackEngine()
     private let destination: TextOutputDestination = MacCursorDestination()
 
     private var statusItem: NSStatusItem!
     private var toggleMenuItem: NSMenuItem!
     private var appearanceMenu: NSMenu!
+    private var compactHUDMenuItem: NSMenuItem!
+    private var positionMenu: NSMenu!
     private var microphoneMenu: NSMenu!
     private var historyMenu: NSMenu!
     private var preferencesWindow: NSWindow?
@@ -31,8 +34,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         setupMenuBar()
         setupHUDCallbacks()
         setupCoordinatorCallbacks()
-        applyTrigger(settingsStore.current.trigger)
-        applyAppearance(settingsStore.current.appearance)
+        let current = settingsStore.current
+        applyTrigger(current.trigger)
+        applyHUDSettings(current)
 
         // Warm up the model silently in the background so the very first trigger press is instant.
         coordinator.preloadModel { _ in }
@@ -83,6 +87,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             appearanceMenu.addItem(item)
         }
         appearanceMenu.addItem(.separator())
+
+        compactHUDMenuItem = NSMenuItem(title: "Modo compacto (mini-píldora)", action: #selector(toggleCompactHUDAction), keyEquivalent: "")
+        compactHUDMenuItem.target = self
+        compactHUDMenuItem.state = settingsStore.current.compactHUD ? .on : .off
+        appearanceMenu.addItem(compactHUDMenuItem)
+
+        positionMenu = NSMenu()
+        let positionParent = NSMenuItem(title: "Posición en pantalla", action: nil, keyEquivalent: "")
+        positionParent.submenu = positionMenu
+        appearanceMenu.addItem(positionParent)
+        rebuildPositionMenu()
+
+        appearanceMenu.addItem(.separator())
         let previewItem = NSMenuItem(title: "Probar HUD en pantalla", action: #selector(previewHUDAction), keyEquivalent: "")
         previewItem.target = self
         appearanceMenu.addItem(previewItem)
@@ -124,6 +141,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         hud.onCancelTapped = { [weak self] in
             self?.cancelDictation()
         }
+        hud.onCustomPositionChanged = { [weak self] normX, normY in
+            guard let self else { return }
+            let updated = self.settingsStore.update { s in
+                s.hudPosition = .custom
+                s.customHUDX = normX
+                s.customHUDY = normY
+            }
+            self.rebuildPositionMenu(current: updated.hudPosition)
+            self.preferencesVM?.reloadFromStore()
+        }
     }
 
     private func setupCoordinatorCallbacks() {
@@ -160,16 +187,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         )
     }
 
-    private func applyAppearance(_ appearance: DictationAppearance) {
-        hud.viewModel.appearance = appearance
+    private func applyHUDSettings(_ settings: DictationSettings) {
+        hud.viewModel.appearance = settings.appearance
+        hud.viewModel.compactMode = settings.compactHUD
+        hud.applyPlacement(
+            position: settings.hudPosition,
+            customX: settings.customHUDX,
+            customY: settings.customHUDY
+        )
+
         if let appearanceMenu {
             for item in appearanceMenu.items {
                 if let raw = item.representedObject as? String {
-                    item.state = (raw == appearance.rawValue) ? .on : .off
+                    item.state = (raw == settings.appearance.rawValue) ? .on : .off
                 }
             }
         }
+        compactHUDMenuItem?.state = settings.compactHUD ? .on : .off
+        rebuildPositionMenu(current: settings.hudPosition)
         preferencesVM?.reloadFromStore()
+    }
+
+    private func rebuildPositionMenu(current: HUDPosition? = nil) {
+        guard let positionMenu else { return }
+        let activePos = current ?? settingsStore.current.hudPosition
+        positionMenu.removeAllItems()
+
+        for pos in HUDPosition.standardPresets {
+            let item = NSMenuItem(title: pos.displayName, action: #selector(selectHUDPositionAction(_:)), keyEquivalent: "")
+            item.representedObject = pos.rawValue
+            item.target = self
+            item.state = (activePos == pos) ? .on : .off
+            positionMenu.addItem(item)
+        }
+        if activePos == .custom {
+            positionMenu.addItem(.separator())
+            let customItem = NSMenuItem(title: HUDPosition.custom.displayName, action: nil, keyEquivalent: "")
+            customItem.state = .on
+            customItem.isEnabled = false
+            positionMenu.addItem(customItem)
+        }
     }
 
     private func startMenuTitle() -> String {
@@ -226,9 +283,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         updateStatusIcon(recording: true)
         toggleMenuItem.title = stopMenuTitle()
-        if currentSettings.playSounds {
-            NSSound(named: "Tink")?.play()
-        }
+        feedback.play(.start, soundEnabled: currentSettings.playSounds, hapticsEnabled: currentSettings.playHaptics)
         startEscapeMonitor()
 
         coordinator.beginSession(liveContext: liveContext) { [weak self] result in
@@ -271,9 +326,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self.historyStore.record(finalText)
                 self.rebuildHistoryMenu()
 
-                if self.settingsStore.current.playSounds {
-                    NSSound(named: "Pop")?.play()
-                }
+                let s = self.settingsStore.current
+                self.feedback.play(.confirm, soundEnabled: s.playSounds, hapticsEnabled: s.playHaptics)
 
                 // Hide HUD before pasting so the frontmost app cleanly receives ⌘V.
                 self.hud.hide()
@@ -299,6 +353,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func cancelDictation() {
         guard isRecording else { return }
         sessionGeneration &+= 1
+        let s = settingsStore.current
+        feedback.play(.cancel, soundEnabled: s.playSounds, hapticsEnabled: s.playHaptics)
         resetRecordingUI()
         audioCapture.stop()
         coordinator.cancelSession()
@@ -415,8 +471,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func selectAppearanceAction(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String,
               let mode = DictationAppearance(rawValue: raw) else { return }
-        _ = settingsStore.update { $0.appearance = mode }
-        applyAppearance(mode)
+        let updated = settingsStore.update { $0.appearance = mode }
+        applyHUDSettings(updated)
+        hud.showThemePreview()
+    }
+
+    @objc private func toggleCompactHUDAction() {
+        let updated = settingsStore.update { $0.compactHUD.toggle() }
+        applyHUDSettings(updated)
+        hud.showThemePreview()
+    }
+
+    @objc private func selectHUDPositionAction(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String,
+              let pos = HUDPosition(rawValue: raw) else { return }
+        let updated = settingsStore.update { s in
+            s.hudPosition = pos
+            if pos != .custom {
+                s.customHUDX = nil
+                s.customHUDY = nil
+            }
+        }
+        applyHUDSettings(updated)
         hud.showThemePreview()
     }
 
@@ -464,8 +540,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             onTriggerChanged: { [weak self] newTrigger in
                 self?.applyTrigger(newTrigger)
             },
-            onAppearanceChanged: { [weak self] newAppearance in
-                self?.applyAppearance(newAppearance)
+            onHUDSettingsChanged: { [weak self] updated in
+                self?.applyHUDSettings(updated)
             },
             onPreviewHUD: { [weak self] in
                 self?.hud.showThemePreview()

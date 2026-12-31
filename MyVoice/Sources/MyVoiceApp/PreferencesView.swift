@@ -8,7 +8,7 @@ import MyVoiceCore
 final class PreferencesViewModel: ObservableObject {
     private let store: DictationSettingsStore
     private let onTriggerChanged: @MainActor (DictationTrigger) -> Void
-    private let onAppearanceChanged: @MainActor (DictationAppearance) -> Void
+    private let onHUDSettingsChanged: @MainActor (DictationSettings) -> Void
     private let onPreviewHUD: @MainActor () -> Void
 
     @Published var settings: DictationSettings
@@ -28,12 +28,12 @@ final class PreferencesViewModel: ObservableObject {
     init(
         store: DictationSettingsStore,
         onTriggerChanged: @escaping @MainActor (DictationTrigger) -> Void,
-        onAppearanceChanged: @escaping @MainActor (DictationAppearance) -> Void,
+        onHUDSettingsChanged: @escaping @MainActor (DictationSettings) -> Void,
         onPreviewHUD: @escaping @MainActor () -> Void
     ) {
         self.store = store
         self.onTriggerChanged = onTriggerChanged
-        self.onAppearanceChanged = onAppearanceChanged
+        self.onHUDSettingsChanged = onHUDSettingsChanged
         self.onPreviewHUD = onPreviewHUD
         self.settings = store.current
         refreshPermissions()
@@ -64,15 +64,15 @@ final class PreferencesViewModel: ObservableObject {
         }
     }
 
-    func persist(triggerDidChange: Bool = false, appearanceDidChange: Bool = false) {
-        _ = store.update { current in
+    func persist(triggerDidChange: Bool = false, hudDidChange: Bool = false) {
+        let updated = store.update { current in
             current = settings
         }
         if triggerDidChange {
-            onTriggerChanged(settings.trigger)
+            onTriggerChanged(updated.trigger)
         }
-        if appearanceDidChange {
-            onAppearanceChanged(settings.appearance)
+        if hudDidChange {
+            onHUDSettingsChanged(updated)
         }
     }
 
@@ -120,7 +120,7 @@ struct PreferencesView: View {
                 .tabItem { Label("Permisos", systemImage: "lock.shield") }
         }
         .padding(18)
-        .frame(width: 560, height: 590)
+        .frame(width: 575, height: 660)
         .tint(MyVoicePalette.vermilion)
         .onAppear {
             vm.reloadFromStore()
@@ -131,15 +131,15 @@ struct PreferencesView: View {
 
     private var generalTab: some View {
         Form {
-            Section("Apariencia del HUD flotante") {
+            Section("Apariencia y posición del HUD") {
                 Picker("Estilo visual", selection: $vm.settings.appearance) {
                     ForEach(DictationAppearance.allCases, id: \.self) { mode in
-                        Text(mode.displayName).tag(mode)
+                        Text(mode.shortName).tag(mode)
                     }
                 }
                 .pickerStyle(.segmented)
                 .onChange(of: vm.settings.appearance) { _ in
-                    vm.persist(appearanceDidChange: true)
+                    vm.persist(hudDidChange: true)
                 }
 
                 VStack(spacing: 10) {
@@ -147,7 +147,9 @@ struct PreferencesView: View {
                         previewBackdrop
                         DictationCapsuleView(
                             appearance: vm.settings.appearance,
+                            compactMode: vm.settings.compactHUD,
                             phase: .listening,
+                            isMicrophoneSilent: false,
                             statusBanner: nil,
                             headerTitle: "Escuchando · \(vm.settings.trigger.shortLabel)",
                             displayText: "Dictado local en tiempo real, sin nube.",
@@ -160,13 +162,13 @@ struct PreferencesView: View {
                             onStop: nil,
                             onCancel: nil
                         )
-                        .scaleEffect(0.84)
+                        .scaleEffect(vm.settings.compactHUD ? 1.0 : 0.84)
                     }
-                    .frame(height: 102)
+                    .frame(height: 100)
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
 
                     HStack {
-                        Text("Incluye animaciones de entrada/salida y ondas reactivas a tu voz.")
+                        Text("Arrastra el HUD en pantalla para guardar tu propia ubicación.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         Spacer()
@@ -177,6 +179,27 @@ struct PreferencesView: View {
                     }
                 }
                 .padding(.vertical, 4)
+
+                Toggle("Modo compacto (mini-píldora con ondas y botón ↑)", isOn: $vm.settings.compactHUD)
+                    .onChange(of: vm.settings.compactHUD) { _ in
+                        vm.persist(hudDidChange: true)
+                    }
+
+                Picker("Posición en pantalla", selection: $vm.settings.hudPosition) {
+                    ForEach(HUDPosition.standardPresets, id: \.self) { pos in
+                        Text(pos.displayName).tag(pos)
+                    }
+                    if vm.settings.hudPosition == .custom {
+                        Text(HUDPosition.custom.displayName).tag(HUDPosition.custom)
+                    }
+                }
+                .onChange(of: vm.settings.hudPosition) { newPos in
+                    if newPos != .custom {
+                        vm.settings.customHUDX = nil
+                        vm.settings.customHUDY = nil
+                    }
+                    vm.persist(hudDidChange: true)
+                }
             }
 
             Section("Activación global") {
@@ -229,8 +252,11 @@ struct PreferencesView: View {
                 Toggle("Evitar micrófono Bluetooth (AirPods HFP) en modo automático", isOn: $vm.settings.avoidBluetoothMic)
                     .onChange(of: vm.settings.avoidBluetoothMic) { _ in vm.persist() }
 
-                Toggle("Sonidos suaves al iniciar y terminar", isOn: $vm.settings.playSounds)
+                Toggle("Micro-sonidos propios al iniciar, insertar y cancelar", isOn: $vm.settings.playSounds)
                     .onChange(of: vm.settings.playSounds) { _ in vm.persist() }
+
+                Toggle("Respuesta háptica sutil en trackpad", isOn: $vm.settings.playHaptics)
+                    .onChange(of: vm.settings.playHaptics) { _ in vm.persist() }
 
                 Picker("Liberar modelo de RAM en reposo", selection: $vm.settings.idleUnloadSeconds) {
                     Text("Nunca (arranque instantáneo)").tag(Double(0))
