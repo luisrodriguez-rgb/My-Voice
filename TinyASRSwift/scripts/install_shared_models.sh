@@ -5,6 +5,11 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SRC_DIR="${1:-$ROOT_DIR/../tinyasr/models}"
 DST_DIR="$HOME/Library/Application Support/TinyASR/models"
 
+# Nunca instala modelos sin verificar, salvo que indiques tu propia carpeta.
+if [[ $# -eq 0 ]]; then
+    "$ROOT_DIR/../scripts/fetch_tinyasr.sh" --models "$ROOT_DIR/../tinyasr"
+fi
+
 mkdir -p "$DST_DIR"
 
 copied=0

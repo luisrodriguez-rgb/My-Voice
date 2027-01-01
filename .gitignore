@@ -7,6 +7,6 @@ MyVoiceWindows/Cargo.lock
 *.xcodeproj/
 *.xcworkspace/
 
-# Cloned upstream TinyASR repository and downloaded binary models (recreated by scripts/build_xcframework.sh)
+# Cloned upstream TinyASR repository and downloaded binary models (recreated by scripts/fetch_tinyasr.sh)
 tinyasr/
 TinyASRSwift/Frameworks/CTinyASR.xcframework/
