@@ -56,7 +56,7 @@ use myvoice_win::{
     VoiceSnapshot, WaveformAnimator, apply_leading_space, draw_waveform_bgra,
     win::{
         AudioCaptureHandle, DeliveryOutcome, HotkeyAction, HotkeyHookHandle, WinSoundPlayer,
-        capture_frontmost_context, deliver_text_to_cursor, install_global_hook,
+        capture_dictation_context, capture_frontmost_context, deliver_text_to_cursor, install_global_hook,
         start_wasapi_capture,
     },
 };
@@ -132,7 +132,7 @@ impl DockVoice {
                     HotkeyAction::Toggle if !is_rec => {
                         recording.store(true, std::sync::atomic::Ordering::SeqCst);
                         snd_hook.play(SoundCue::Start, cfg_hook.play_sounds);
-                        let ctx = capture_frontmost_context(500);
+                        let ctx = capture_dictation_context(&cfg_hook);
                         eng_hook.begin_session(cfg_hook.clone(), Some(ctx));
                         let eng_audio = Arc::clone(&eng_hook);
                         if let Ok(handle) = start_wasapi_capture(
@@ -153,7 +153,7 @@ impl DockVoice {
                     HotkeyAction::HoldStart if !is_rec => {
                         recording.store(true, std::sync::atomic::Ordering::SeqCst);
                         snd_hook.play(SoundCue::Start, cfg_hook.play_sounds);
-                        let ctx = capture_frontmost_context(500);
+                        let ctx = capture_dictation_context(&cfg_hook);
                         eng_hook.begin_session(cfg_hook.clone(), Some(ctx));
                         let eng_audio = Arc::clone(&eng_hook);
                         if let Ok(handle) = start_wasapi_capture(
