@@ -9,12 +9,13 @@ Binario nativo de **2.0 MB** + paquete **Swift 6** sobre [TinyASR](https://githu
 Sin nube. Sin suscripciones. Sin telemetría.
 
 [![macOS 13+](https://img.shields.io/badge/macOS-13%2B_Apple_Silicon-16171A?style=flat-square&logo=apple&logoColor=F4F2ED)](https://github.com/luisrodriguez-rgb/My-Voice)
+[![Windows Rust](https://img.shields.io/badge/Windows-myvoice--win_(Dockito)-16171A?style=flat-square&logo=rust&logoColor=C8B89D)](MyVoiceWindows/DOCKITO_INTEGRATION.md)
 [![Swift 6](https://img.shields.io/badge/Swift-6_Strict_Concurrency-16171A?style=flat-square&logo=swift&logoColor=E84A27)](https://www.swift.org/)
-[![Binario 2.0 MB](https://img.shields.io/badge/MyVoice.app-2.0_MB-E84A27?style=flat-square)](MyVoice/)
+[![Binario 2.5 MB](https://img.shields.io/badge/MyVoice.app-2.5_MB-E84A27?style=flat-square)](MyVoice/)
 [![Modelo 35 MB](https://img.shields.io/badge/Modelo_INT4-35_MB-16171A?style=flat-square)](TinyASRSwift/)
 [![Apache-2.0](https://img.shields.io/badge/Licencia-Apache_2.0-16171A?style=flat-square)](LICENSE)
 
-[Instalación rápida](#-instalación-rápida) · [Benchmarks reales](#-benchmarks-reales-apple-m5) · [Comparativa](#-comparativa) · [Atajos y UX](#-diseñado-para-dictar-sin-fricción) · [SDK Swift 6](#-usar-tinyasrswift-en-tus-propias-apps) · [Pruebas](#-pruebas-automatizadas)
+[Instalación rápida](#instalación-rápida) · [Benchmarks reales](#benchmarks-reales-apple-m5) · [Comparativa](#comparativa) · [Atajos y UX](#diseñado-para-dictar-sin-fricción) · [Windows / Dockito](#windows-y-ecosistema-dockito-myvoicewindows) · [SDK Swift 6](#usar-tinyasrswift-en-tus-propias-apps) · [Pruebas](#pruebas-automatizadas)
 
 <br />
 
@@ -77,7 +78,7 @@ Medidos localmente sobre **audios reales de WhatsApp** y un **video MP4 de una c
 
 ### 3. Huella del sistema
 
-- **Tamaño de `MyVoice.app` (Release, stripped):** `2.0 MB`
+- **Tamaño de `MyVoice.app` (Release, stripped):** `2.5 MB` (binario nativo)
 - **Modelo cuantizado INT4 (`en-es-it-pt.tzf`):** `35 MB` (~42 MB con Silero VAD, `tinylid` y `tinypar`)
 - **Carga en frío del modelo:** `191 ms` · **Detección de idioma (`tinylid`):** `22 ms` carga / `72–134 ms` inferencia (5/5 aciertos)
 - **RAM en reposo:** **`0 MB`** de modelos cargados (descarga automática tras 5 min de inactividad)
@@ -117,10 +118,23 @@ Elige el que mejor se adapte a tu flujo desde la barra de menú o **Preferencias
 
 ### Detalles de ingeniería que se notan al usarlo todos los días
 
+- **HUD cápsula con 3 estilos y modo compacto:** elige entre **Traslúcido (Apple Glass)**, **Oscuro (Titanio)** o **Claro (Porcelana)** desde la barra de menú o Preferencias, con **6 barras duales animadas a 60 fps**, modo **mini-píldora compacta**, y posición personalizable (**Abajo centrado**, **Arriba bajo el notch**, **Seguir al cursor** en vivo con pausa al pasar encima, o **arrastrar y recordar**).
+- **Alerta de micrófono mudo + micro-sonidos propios + háptica:** si pasan `> 3.2 s` sin señal audible, el HUD cambia a borde ámbar con aviso *"No se detecta voz · revisa el micrófono"* (expandiéndose incluso en modo compacto). Incluye micro-tonos armónicos sintetizados en memoria (cero archivos extra) y pulso háptico sutil en trackpad.
 - **Espaciado inteligente al cursor:** inspecciona el carácter inmediatamente anterior al cursor mediante Accessibility (`AXSelectedTextRange`) para evitar palabras pegadas (`TRANSCRIBE` + `Esto` → `TRANSCRIBE Esto`) y restaura tu portapapeles original tras pegar (con tope de seguridad de 4 MB).
 - **Context Biasing automático (sin reentrenar):** combina tu diccionario personal (*MandaLemon, My-Sound, Bun, Swift, FFmpeg…*) con el título de la ventana activa y hasta 500 caracteres previos al cursor — omitiendo automáticamente `AXSecureTextField` (campos de contraseña).
 - **Protección contra modo Bluetooth HFP:** en modo automático, `MicrophoneCatalog` (CoreAudio) prefiere el micrófono integrado del Mac cuando usas AirPods o audífonos Bluetooth, evitando que tu música o llamada caiga a calidad telefónica de 8 kHz. También puedes elegir cualquier micrófono manualmente desde la barra de menú.
-- **Sesiones largas sin fugas ni recortes:** filtro pasa-altos de 80 Hz sin bajar el volumen del sistema (*no audio ducking*), reinicio limpio de `AVAudioEngine` tras *sleep/wake* o cambios de auriculares, rotación transparente de sesión en pausas naturales (135 s–185 s) para evitar crecimiento de memoria en sesiones maratónicas, historial de los últimos 10 dictados e inicio automático con macOS (`SMAppService.mainApp`).
+- **Sesiones largas sin fugas ni recortes:** filtro pasa-altos de 80 Hz sin bajar el volumen del sistema (*no audio ducking*), reinicio limpio de `AVAudioEngine` tras *sleep/wake* o cambios de auriculares, fusión de chunks (*coalescing*) sin trabas en el hilo principal, rotación transparente de sesión en pausas naturales (135 s–185 s), historial de los últimos 10 dictados e inicio automático con macOS (`SMAppService.mainApp`).
+
+---
+
+## Windows y ecosistema Dockito (`MyVoiceWindows/`)
+
+Además de macOS, el repositorio incluye el crate en **Rust puro (`edition = "2024"`)** [`myvoice-win`](MyVoiceWindows/), diseñado específicamente para integrarse con cero fricción en [**Dockito**](https://github.com/jcv47/dockito) (`windows = "0.62"`, dibujo por software BGRA + vidrio WinRT `Composition`) o en una app standalone de Windows:
+
+- **Peso mínimo:** suma solo **~0.6 MB** al `.exe` con `lto = true` y `strip = true` (los modelos de 35 MB se descargan bajo demanda en `%LOCALAPPDATA%\TinyASR\models`, manteniendo **0 MB de RAM en reposo**).
+- **Backend Win32 completo (`#[cfg(windows)]`):** captura WASAPI (evitando Bluetooth HFP), hook global `WH_KEYBOARD_LL` (`Ctrl+Ctrl`, `Alt+Alt`, `Alt Der ×2`, Push-to-Talk), contexto de ventana vía UI Automation (sin contraseñas), `SendInput Ctrl+V` con defensa UIPI y micro-sonidos WAV en memoria vía `PlaySoundW`.
+- **Renderizador BGRA listo para Dockito:** `hud_draw.rs` pinta las 6 barras duales directamente sobre el buffer BGRA (`&mut [u32]`) de Dockito sin crates de UI extra.
+- **Guía de integración paso a paso:** ver [`MyVoiceWindows/DOCKITO_INTEGRATION.md`](MyVoiceWindows/DOCKITO_INTEGRATION.md).
 
 ---
 
@@ -194,17 +208,20 @@ let trailingEvents = session.finish()
 
 ```text
 My-Voice/
-├── TinyASRSwift/               # Paquete Swift 6 reutilizable (cero unsafeFlags)
+├── TinyASRSwift/               # Paquete Swift 6 reutilizable para Apple Silicon (cero unsafeFlags)
 │   ├── Sources/CTinyASRBridge/ # Puente C11 hacia Apple GCD P-cores y reloj monotónico
 │   ├── Sources/TinyASRSwift/   # ModelStore, Model, Session, FileTranscriber, LanguageDetector, Formatter
-│   ├── Tests/                  # Suite Swift Testing (unidad + integración)
+│   ├── Tests/                  # 5 pruebas Swift Testing
 │   └── scripts/                # build_xcframework.sh, install_shared_models.sh, run_tests.sh
-├── MyVoice/                    # App nativa de barra de menú (~2.0 MB)
-│   ├── Sources/MyVoiceCore/    # AudioRecorder, MicrophoneCatalog, CaretContextReader, TextInserter, Settings
-│   ├── Sources/MyVoiceApp/     # AppDelegate, GlobalHotKeyManager, DictationHUDPanel, PreferencesView
-│   ├── Resources/AppIcon.icns  # Ícono nativo macOS (anodized titanium + vermilion LED)
-│   ├── Tests/                  # Suite Swift Testing (diccionario, espaciado, historial, pipeline)
+├── MyVoice/                    # App nativa macOS de barra de menú (~2.5 MB)
+│   ├── Sources/MyVoiceCore/    # AudioCaptureEngine, MicrophoneCatalog, CaretContext, DictationCoordinator, Settings
+│   ├── Sources/MyVoiceApp/     # AppDelegate, GlobalHotKeyManager, DictationHUDPanel, FeedbackEngine, PreferencesView
+│   ├── Resources/AppIcon.icns  # Ícono nativo macOS (titanio anodizado + LED bermellón)
+│   ├── Tests/                  # 7 pruebas Swift Testing
 │   └── scripts/                # bundle_app.sh, run_tests.sh
+├── MyVoiceWindows/             # Crate Rust puro (`myvoice-win`, edition 2024) listo para Windows / Dockito
+│   ├── src/                    # config, dsp, text, models, hud_draw (BGRA), engine + backend Win32 (`src/win/*`)
+│   └── DOCKITO_INTEGRATION.md  # Guía paso a paso + adaptador `src/dock/voice.rs` para jcv47/dockito
 └── docs/assets/                # Logo, banner hero, gráfico de benchmarks y diagrama de arquitectura
 ```
 
@@ -212,14 +229,17 @@ My-Voice/
 
 ## Pruebas automatizadas
 
-El repositorio incluye **11 pruebas automatizadas con Swift Testing** (compiladas en modo **Swift 6** con `-warnings-as-errors`):
+El repositorio incluye **18 pruebas automatizadas** (12 en Swift 6 con `-warnings-as-errors` + 6 en Rust):
 
 ```bash
 # 5 pruebas en TinyASRSwift (modelos, sesiones, formateo SRT/timestamps, decodificación, detección)
 ./TinyASRSwift/scripts/run_tests.sh
 
-# 6 pruebas en MyVoice (espaciado al cursor, Context Biasing, historial, rotación y flujo de dictado)
+# 7 pruebas en MyVoice (espaciado al cursor, Context Biasing, historial, alertas de silencio y dictado)
 ./MyVoice/scripts/run_tests.sh
+
+# 6 pruebas en MyVoiceWindows (config KV, DSP/resampler 16 kHz, WAV, espaciado, render BGRA y motor ASR)
+cargo test --manifest-path MyVoiceWindows/Cargo.toml
 ```
 
 Si quieres ejecutar además las pruebas de integración contra tus propios audios reales (`.m4a`, `.opus`, `.mp4`), pasa las rutas mediante variables de entorno:
@@ -237,7 +257,7 @@ TINYASR_TEST_OPUS="/ruta/voz.opus" \
 macOS invalida el permiso de **Accesibilidad** cuando cambia la firma ad-hoc (`-`) de una app recompilada. Para no volver a autorizarla cada vez que compiles:
 
 1. Abre **Acceso a Llaveros** → menú **Acceso a Llaveros → Asistente para Certificados → Crear un certificado…**
-2. Nombre: **`My-Voice Local Dev`** (o `TinyDictate Local Dev`), Tipo de identidad: *Raíz autofirmada*, Tipo de certificado: *Firma de código*.
+2. Nombre: **`My-Voice Local Dev`**, Tipo de identidad: *Raíz autofirmada*, Tipo de certificado: *Firma de código*.
 3. Haz doble clic sobre el certificado en *Inicio de sesión → Mis certificados* → **Confiar** → *Confiar siempre*.
 4. Ejecuta `./MyVoice/scripts/bundle_app.sh --install`: el script detecta automáticamente el certificado del Llavero y firma la app con identidad estable.
 

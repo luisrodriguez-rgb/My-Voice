@@ -1,22 +1,14 @@
-# My-Voice (Rumbo 1)
+# MyVoice (macOS)
 
-App nativa ultra-ligera de **dictado global 100% offline para macOS** (barra de menú, Swift 6 + `TinyASRSwift`, **~1.9 MB**).
+App nativa ultra-ligera de **dictado global 100% offline para macOS** (barra de menú, Swift 6 + `TinyASRSwift`, **2.5 MB**).
 
-## Cómo funciona
-1. Coloca el cursor en **cualquier aplicación** (WhatsApp, navegador, Antigravity, VS Code, correo, Notion...).
-2. Oprime **`⌘ Izquierdo + ⌘ Derecho` a la vez** (por defecto) para empezar a hablar. Aparecerá una píldora flotante translúcida sin robarte el foco.
-3. Oprime **`⌘ + ⌘`** de nuevo para insertar el texto directo donde está el cursor (o **`Esc`** para cancelar).
-4. En **Preferencias → General** puedes elegir entre 5 modos globales:
-   - **`⌘ + ⌘`** — Ambos Command a la vez (por defecto, cero conflictos).
-   - **`⌥ + ⌥`** — Ambos Option a la vez.
-   - **`⌥ Der ×2`** — Doble toque rápido en Option derecho (una sola mano).
-   - **`Mantener ⌥ Der`** — Push-to-Talk (mantienes presionado mientras hablas, sueltas y pega).
-   - **`⌃⌥Espacio`** — Atajo clásico Carbon.
-5. Activa **"Abrir automáticamente al iniciar sesión"** en Preferencias → General para no volver a abrirla manualmente.
-6. En **Preferencias → Diccionario** agrega nombres propios y términos técnicos (*MandaLemon, My-Sound, Bun, Antigravity...*) para que TinyASR los priorice mediante Context Biasing.
+## Características clave
 
-## Evitar que macOS pida permiso al recompilar
-Si creas un certificado local autofirmado de firma de código en **Acceso a Llaveros** llamado `My-Voice Local Dev` (Certificado → Crear un certificado → Tipo: Firma de código), `scripts/bundle_app.sh` lo detectará automáticamente y macOS conservará tus permisos de Accesibilidad y Micrófono entre recompilaciones.
+- **5 activadores globales:** `⌘ + ⌘` (por defecto), `⌥ + ⌥`, `⌥ Der ×2`, **Mantener `⌥ Der` (Push-to-Talk)** y `⌃⌥Espacio`.
+- **HUD cápsula con 3 estilos:** **Traslúcido (Apple Glass)**, **Oscuro (Titanio)** y **Claro (Porcelana)**, con **6 barras duales animadas a 60 fps**, modo **mini-píldora compacta**, posición personalizable (**Abajo**, **Arriba bajo el notch**, **Seguir al cursor** o **arrastrar y recordar**), y alerta automática si el micrófono está mudo (`> 3.2 s`).
+- **Context Biasing + espaciado inteligente:** combina tu diccionario personal con el título de la ventana y hasta 500 caracteres previos al cursor (saltando contraseñas).
+- **Anti-Bluetooth HFP + micro-sonidos propios + respuesta háptica en trackpad.**
+- **Almacén compartido:** usa los modelos en `~/Library/Application Support/TinyASR/models` (sin duplicarlos dentro del `.app`).
 
 ## Compilar, probar e instalar
 
@@ -28,4 +20,4 @@ Si creas un certificado local autofirmado de firma de código en **Acceso a Llav
 ./scripts/bundle_app.sh --install
 ```
 
-Usa los modelos compartidos en `~/Library/Application Support/TinyASR/models` (sin duplicarlos dentro del `.app`).
+Para conservar los permisos de Accesibilidad y Micrófono entre recompilaciones, crea un certificado autofirmado de firma de código llamado `My-Voice Local Dev` en **Acceso a Llaveros** y márcalo como *Confiar siempre*; `scripts/bundle_app.sh` lo detecta automáticamente.
