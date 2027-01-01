@@ -17,15 +17,21 @@ pub struct ModelPack {
 }
 
 /// Descriptor de descarga bajo demanda (para el asistente de primer uso en Dockito).
+///
+/// Cada URL apunta a un `.gz` de una versión fija de tinyasr. Después de descomprimirlo, comprueba que el
+/// SHA-256 del archivo coincida con el campo `*_sha256` antes de instalarlo.
 #[derive(Clone, Copy, Debug)]
 pub struct ModelDownloadSpec {
     pub pack_name: &'static str,
     pub asr_filename: &'static str,
     pub asr_gz_url: &'static str,
+    pub asr_sha256: &'static str,
     pub vad_filename: &'static str,
-    pub vad_url: &'static str,
+    pub vad_gz_url: &'static str,
+    pub vad_sha256: &'static str,
     pub para_filename: &'static str,
-    pub para_url: &'static str,
+    pub para_gz_url: &'static str,
+    pub para_sha256: &'static str,
     pub approx_download_mb: u32,
 }
 
@@ -33,11 +39,14 @@ pub struct ModelDownloadSpec {
 pub const PACK_EN_ES_IT_PT: ModelDownloadSpec = ModelDownloadSpec {
     pack_name: "en-es-it-pt",
     asr_filename: "en-es-it-pt.tzf",
-    asr_gz_url: "https://raw.githubusercontent.com/dkaraush/tinyasr/main/models/en-es-it-pt.tzf.gz",
+    asr_gz_url: "https://raw.githubusercontent.com/dkaraush/tinyasr/c2e03f26442ab2e4b9e14c3919a85eede2f86d84/models/en-es-it-pt.tzf.gz",
+    asr_sha256: "93d31b5893148bc52012611ad0075fd84d1b51eee5b32bac8fca39fa1c8afdf3",
     vad_filename: "silero_vad.onnx",
-    vad_url: "https://raw.githubusercontent.com/dkaraush/tinyasr/main/models/silero_vad.onnx",
+    vad_gz_url: "https://raw.githubusercontent.com/dkaraush/tinyasr/c2e03f26442ab2e4b9e14c3919a85eede2f86d84/models/silero_vad.onnx.gz",
+    vad_sha256: "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31",
     para_filename: "tinypar.tpar",
-    para_url: "https://raw.githubusercontent.com/dkaraush/tinyasr/main/models/tinypar.tpar",
+    para_gz_url: "https://raw.githubusercontent.com/dkaraush/tinyasr/c2e03f26442ab2e4b9e14c3919a85eede2f86d84/models/tinypar.tpar.gz",
+    para_sha256: "0a1d94dd4580a67ba3a38946ff66681e2640bf02e411604410a12b6103896ac9",
     approx_download_mb: 33,
 };
 
@@ -133,5 +142,30 @@ fn default_shared_directory() -> PathBuf {
                 .join("models");
         }
         PathBuf::from("/tmp/tinyasr/models")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn downloads_match_the_pinned_engine() {
+        let fetch_script = include_str!("../../scripts/fetch_tinyasr.sh");
+        let checksums = include_str!("../../scripts/tinyasr_models.sha256");
+        let commit = fetch_script
+            .lines()
+            .find_map(|line| line.strip_prefix("TINYASR_COMMIT=\"")?.strip_suffix('"'))
+            .expect("TINYASR_COMMIT");
+
+        let pack = PACK_EN_ES_IT_PT;
+        for (name, url, sha256) in [
+            (pack.asr_filename, pack.asr_gz_url, pack.asr_sha256),
+            (pack.vad_filename, pack.vad_gz_url, pack.vad_sha256),
+            (pack.para_filename, pack.para_gz_url, pack.para_sha256),
+        ] {
+            assert!(url.ends_with(&format!("/{commit}/models/{name}.gz")), "{url}");
+            assert!(checksums.lines().any(|line| line == format!("{sha256}  {name}")), "{name}");
+        }
     }
 }

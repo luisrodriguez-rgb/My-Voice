@@ -213,7 +213,7 @@ impl DockVoice {
 
 ### 4. Descarga bajo demanda de los modelos (~33 MB, fuera del `.exe`)
 
-Para que `dockito.exe` se quede en **~4.9 MB**, revisa `ModelStore::shared().is_pack_installed("en-es-it-pt")` la primera vez que el usuario habilite **Dictado** en Ajustes. Si no existe, descarga los archivos de `myvoice_win::PACK_EN_ES_IT_PT` en `%LOCALAPPDATA%\TinyASR\models\` (descomprimiendo `.tzf.gz` → `.tzf`).
+Para que `dockito.exe` se quede en **~4.9 MB**, revisa `ModelStore::shared().is_pack_installed("en-es-it-pt")` la primera vez que el usuario habilite **Dictado** en Ajustes. Si no existe, descarga los archivos de `myvoice_win::PACK_EN_ES_IT_PT` en `%LOCALAPPDATA%\TinyASR\models\` (descomprimiendo cada `.gz`) y comprueba que el SHA-256 de cada archivo coincida con su campo `*_sha256` antes de usarlo.
 
 ---
 
