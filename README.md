@@ -59,7 +59,7 @@ git clone https://github.com/luisrodriguez-rgb/My-Voice.git && cd My-Voice
 ./MyVoiceWindows/scripts/fetch_tinyasr_src.sh
 
 # 2. Verificar el backend Win32 y ejecutar las pruebas del crate
-cargo test --manifest-path MyVoiceWindows/Cargo.toml
+cargo test --locked --manifest-path MyVoiceWindows/Cargo.toml
 ```
 
 > **Integración directa en Dockito:** sigue los 4 pasos y el adaptador listo `src/dock/voice.rs` en [`MyVoiceWindows/DOCKITO_INTEGRATION.md`](MyVoiceWindows/DOCKITO_INTEGRATION.md). Los modelos de 35 MB viven en `%LOCALAPPDATA%\TinyASR\models`, fuera del `.exe`.
@@ -238,12 +238,14 @@ My-Voice/
 │   ├── Sources/MyVoiceApp/     # AppDelegate, GlobalHotKeyManager, DictationHUDPanel, FeedbackEngine, PreferencesView
 │   ├── Resources/AppIcon.icns  # Ícono nativo macOS (titanio anodizado + LED bermellón)
 │   ├── Resources/MyVoice.entitlements # Permiso de micrófono para el hardened runtime
-│   ├── Tests/                  # 20 pruebas Swift Testing
+│   ├── Tests/                  # 22 pruebas Swift Testing
 │   └── scripts/                # bundle_app.sh, run_tests.sh
 ├── MyVoiceWindows/             # Crate Rust puro (`myvoice-win`, edition 2024 + windows 0.62) para Windows / Dockito
 │   ├── src/                    # config (KV), dsp, text, models, hud_draw (BGRA), engine + backend Win32 (`src/win/*`)
 │   ├── scripts/                # fetch_tinyasr_src.sh (sparse checkout ~1.4 MB de tinyasr)
 │   └── DOCKITO_INTEGRATION.md  # Guía paso a paso + adaptador `src/dock/voice.rs` para jcv47/dockito
+├── scripts/                    # fetch_tinyasr.sh: versión fija del motor + SHA-256 de los modelos
+├── .github/workflows/ci.yml    # Pruebas en macOS y Windows en cada pull request
 └── docs/assets/                # Logo, banner hero, gráfico de benchmarks y diagrama de arquitectura
 ```
 
@@ -251,19 +253,27 @@ My-Voice/
 
 ## Pruebas automatizadas
 
-El repositorio incluye **31 pruebas automatizadas** (25 en Swift 6 con `-warnings-as-errors` + 6 en Rust) y una verificación cruzada de compilación para `x86_64-pc-windows-msvc`. Las que usan el modelo requieren tenerlo instalado, y 2 de ellas solo comprueban algo si les pasas tus propios audios:
+El repositorio incluye **34 pruebas automatizadas** (27 en Swift 6 con `-warnings-as-errors` + 7 en Rust). GitHub Actions las ejecuta en macOS y Windows en cada pull request.
+
+Una de ellas dicta frases en español e inglés con las voces de macOS, sin abrir el micrófono, y falla si se pierde la primera o la última palabra o si se equivoca en más del 15 %. Las que usan el modelo requieren tenerlo instalado, y 2 solo comprueban algo si les pasas tus propios audios:
 
 ```bash
 # 5 pruebas en TinyASRSwift (modelos, sesiones, formateo SRT/timestamps, decodificación, detección)
 ./TinyASRSwift/scripts/run_tests.sh
 
-# 20 pruebas en MyVoice macOS (audio sin cortes, portapapeles, micrófono mudo o desconectado, espaciado, historial y dictado)
+# 22 pruebas en MyVoice macOS (reconocimiento con voz, audio sin cortes, portapapeles, micrófono mudo o desconectado, espaciado, historial y dictado)
 ./MyVoice/scripts/run_tests.sh
 
-# 6 pruebas en MyVoiceWindows + chequeo estático del backend Win32 (windows 0.62)
-cargo test --manifest-path MyVoiceWindows/Cargo.toml
-cargo check --manifest-path MyVoiceWindows/Cargo.toml --target x86_64-pc-windows-msvc
+# 7 pruebas en MyVoiceWindows + chequeo estático del backend Win32 (windows 0.62)
+cargo test --locked --manifest-path MyVoiceWindows/Cargo.toml
+cargo check --locked --manifest-path MyVoiceWindows/Cargo.toml --target x86_64-pc-windows-msvc
 ```
+
+### Versiones fijadas
+
+[`scripts/fetch_tinyasr.sh`](scripts/fetch_tinyasr.sh) descarga un commit concreto de `tinyasr` y comprueba el SHA-256 de cada modelo antes de usarlo, así que un cambio en ese repositorio no llega a My-Voice hasta que se actualiza aquí.
+
+### Con tus propios audios
 
 Si quieres ejecutar además las pruebas de integración contra tus propios audios reales (`.m4a`, `.opus`, `.mp4`), pasa las rutas mediante variables de entorno:
 
