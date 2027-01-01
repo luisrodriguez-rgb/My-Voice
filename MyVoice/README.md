@@ -5,7 +5,7 @@ App nativa ultra-ligera de **dictado global 100% offline para macOS** (barra de 
 ## Características clave
 
 - **5 activadores globales:** `⌘ + ⌘` (por defecto), `⌥ + ⌥`, `⌥ Der ×2`, **Mantener `⌥ Der` (Push-to-Talk)** y `⌃⌥Espacio`.
-- **HUD cápsula con 3 estilos:** **Traslúcido (Apple Glass)**, **Oscuro (Titanio)** y **Claro (Porcelana)**, con **6 barras duales animadas a 60 fps**, modo **mini-píldora compacta**, posición personalizable (**Abajo**, **Arriba bajo el notch**, **Seguir al cursor** o **arrastrar y recordar**), y alerta automática si el micrófono está mudo (`> 3.2 s`).
+- **HUD cápsula con 3 estilos:** **Traslúcido (Apple Glass)**, **Oscuro (Titanio)** y **Claro (Porcelana)**, con **6 barras duales animadas a 60 fps**, modo **mini-píldora compacta**, posición personalizable (**Abajo**, **Arriba bajo el notch**, **Seguir al cursor** o **arrastrar y recordar**), y alerta automática si el micrófono está mudo (`> 3.2 s`) o se desconecta.
 - **Context Biasing + espaciado inteligente:** combina tu diccionario personal con el título de la ventana y hasta 500 caracteres previos al cursor (saltando contraseñas).
 - **Anti-Bluetooth HFP + micro-sonidos propios + respuesta háptica en trackpad.**
 - **Almacén compartido:** usa los modelos en `~/Library/Application Support/TinyASR/models` (sin duplicarlos dentro del `.app`).

@@ -73,7 +73,7 @@
     <text x="24" y="201" font-size="11" font-weight="600" fill="#C8B89D">Modelos bajo demanda (~35 MB)</text>
     <text x="24" y="219" font-size="9.2" font-family="'SF Mono', ui-monospace, monospace" fill="#8E9098">macOS: ~/Library/…/TinyASR</text>
     <text x="24" y="234" font-size="9.2" font-family="'SF Mono', ui-monospace, monospace" fill="#8E9098">Win:   %LOCALAPPDATA%\TinyASR</text>
-    <text x="24" y="252" font-size="9.5" fill="#9A9CA3">0 MB RAM en reposo (auto-unload)</text>
+    <text x="24" y="252" font-size="9.5" fill="#9A9CA3">Se liberan tras 5 min sin uso</text>
   </g>
 
   <!-- Connectors Col 1 -> Col 2 (Top macOS + Bottom Windows) -->
