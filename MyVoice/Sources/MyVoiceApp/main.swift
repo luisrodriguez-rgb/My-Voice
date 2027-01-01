@@ -276,7 +276,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let expectedGen = sessionGeneration
 
         let currentSettings = settingsStore.current
-        let liveContext = CaretContextReader.captureFrontmostContext()
+        let liveContext = CaretContextReader.captureFrontmostContext(
+            readsWindowText: currentSettings.useLiveWindowContext
+        )
         activeStartContext = liveContext
         let preferredMicID = MicrophoneCatalog.resolvePreferredDeviceID(
             preferredUID: currentSettings.preferredMicrophoneUID,
