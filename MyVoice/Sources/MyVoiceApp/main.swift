@@ -339,6 +339,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 switch outcome {
                 case .inserted:
                     break
+                case .insertedWithoutClipboardRestore:
+                    self.hud.showTransientBanner("Texto insertado. Lo que tenías copiado era demasiado grande para restaurarlo.", duration: 3.5)
                 case .copiedToClipboard(let reason):
                     self.hud.showTransientBanner(reason, duration: 3.5)
                 case .empty:

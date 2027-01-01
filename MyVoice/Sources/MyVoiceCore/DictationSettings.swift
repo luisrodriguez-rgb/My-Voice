@@ -339,6 +339,8 @@ public protocol TextOutputDestination: Sendable {
 
 public enum TextDeliveryOutcome: Equatable, Sendable {
     case inserted
+    /// Inserted, but the previous clipboard was too large to save and restore.
+    case insertedWithoutClipboardRestore
     case copiedToClipboard(reason: String)
     case empty
     case failed(String)
