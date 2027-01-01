@@ -41,37 +41,94 @@ impl HighPass80Hz {
 }
 
 /// Conversor continuo de cualquier formato WASAPI (`src_rate`, N canales) a 16 kHz mono `f32`.
-/// Mantiene fase fraccionaria entre bloques para evitar clics en las fronteras de paquetes.
+///
+/// Interpola con un filtro *windowed-sinc* que elimina lo que está por encima de 8 kHz; sin él, las eses y el
+/// ruido agudo se reflejan dentro de la voz. El resultado no depende de cómo se divida el audio en bloques.
 pub struct Resampler16k {
-    src_rate: f64,
     channels: usize,
-    step: f64,
-    phase: f64,
-    prev_mono: f32,
-    has_prev: bool,
+    /// Un filtro por cada posición fraccionaria posible; `None` si la entrada ya está a 16 kHz.
+    filters: Option<PolyphaseFilters>,
+    /// Muestras mono que todavía necesita alguna salida futura.
+    history: Vec<f32>,
+    /// Posición de la próxima salida dentro de `history`, en unidades de `1 / phases` de muestra.
+    position: usize,
     hpf: HighPass80Hz,
+}
+
+struct PolyphaseFilters {
+    taps: usize,
+    phases: usize,
+    step: usize,
+    coefficients: Vec<f32>,
+}
+
+impl PolyphaseFilters {
+    fn new(src_rate: u32) -> Self {
+        let divisor = gcd(src_rate, TARGET_SAMPLE_RATE);
+        let phases = (TARGET_SAMPLE_RATE / divisor) as usize;
+        let step = (src_rate / divisor) as usize;
+
+        // Corte en el 45 % de la frecuencia menor, con 24 cruces por cero a cada lado.
+        let cutoff = 0.45 * src_rate.min(TARGET_SAMPLE_RATE) as f64 / src_rate as f64;
+        let half = (12.0 / cutoff).ceil() as usize;
+        let taps = half * 2;
+        let mut coefficients = Vec::with_capacity(phases * taps);
+        for phase in 0..phases {
+            let center = (half - 1) as f64 + phase as f64 / phases as f64;
+            let filter: Vec<f64> = (0..taps)
+                .map(|i| {
+                    let x = i as f64 - center;
+                    let sinc = if x.abs() < 1e-9 {
+                        2.0 * cutoff
+                    } else {
+                        (2.0 * PI * cutoff * x).sin() / (PI * x)
+                    };
+                    let w = (x / half as f64).clamp(-1.0, 1.0);
+                    sinc * (0.42 + 0.5 * (PI * w).cos() + 0.08 * (2.0 * PI * w).cos())
+                })
+                .collect();
+            let gain: f64 = filter.iter().sum();
+            coefficients.extend(filter.iter().map(|c| (c / gain) as f32));
+        }
+        Self { taps, phases, step, coefficients }
+    }
+
+    /// Muestras de relleno que alinean la primera salida con la primera entrada.
+    fn lead(&self) -> usize {
+        self.taps / 2 - 1
+    }
+}
+
+fn gcd(a: u32, b: u32) -> u32 {
+    if b == 0 { a } else { gcd(b, a % b) }
 }
 
 impl Resampler16k {
     pub fn new(src_rate: u32, channels: u16) -> Self {
-        let sr = (src_rate.max(8_000)) as f64;
-        let ch = (channels.max(1)) as usize;
-        Self {
-            src_rate: sr,
-            channels: ch,
-            step: sr / (TARGET_SAMPLE_RATE as f64),
-            phase: 0.0,
-            prev_mono: 0.0,
-            has_prev: false,
+        let rate = src_rate.max(8_000);
+        let mut resampler = Self {
+            channels: channels.max(1) as usize,
+            filters: (rate != TARGET_SAMPLE_RATE).then(|| PolyphaseFilters::new(rate)),
+            history: Vec::new(),
+            position: 0,
             hpf: HighPass80Hz::new(),
-        }
+        };
+        resampler.reset();
+        resampler
     }
 
     pub fn reset(&mut self) {
-        self.phase = 0.0;
-        self.prev_mono = 0.0;
-        self.has_prev = false;
+        self.history.clear();
+        self.history.resize(self.filters.as_ref().map_or(0, PolyphaseFilters::lead), 0.0);
+        self.position = 0;
         self.hpf.reset();
+    }
+
+    /// Entrega el último milisegundo, que el filtro retiene a la espera de más audio. Llamar una vez al final.
+    pub fn flush(&mut self) -> Vec<f32> {
+        let Some(filters) = &self.filters else { return Vec::new() };
+        let padding = vec![0.0; filters.taps - filters.lead() - 1];
+        self.resample_mono(&padding)
     }
 
     /// Convierte audio intercalado `f32` (`channels` canales) a 16 kHz mono con filtro 80 Hz.
@@ -113,37 +170,24 @@ impl Resampler16k {
     }
 
     fn resample_mono(&mut self, mono: &[f32]) -> Vec<f32> {
-        if (self.src_rate - TARGET_SAMPLE_RATE as f64).abs() < 1.0 {
-            let mut out = mono.to_vec();
-            self.hpf.process_in_place(&mut out);
-            return out;
-        }
-
-        let estimated = ((mono.len() as f64) / self.step).ceil() as usize + 2;
-        let mut out = Vec::with_capacity(estimated);
-
-        let mut pos = self.phase;
-        let n = mono.len() as f64;
-        while pos < n {
-            let idx = pos.floor() as isize;
-            let frac = (pos - idx as f64) as f32;
-            let s0 = if idx < 0 {
-                if self.has_prev { self.prev_mono } else { mono[0] }
-            } else {
-                mono[idx as usize]
-            };
-            let s1 = if (idx + 1) < mono.len() as isize {
-                mono[(idx + 1) as usize]
-            } else {
-                mono[mono.len() - 1]
-            };
-            out.push(s0 + (s1 - s0) * frac);
-            pos += self.step;
-        }
-
-        self.phase = pos - n;
-        self.prev_mono = mono[mono.len() - 1];
-        self.has_prev = true;
+        let mut out = if let Some(f) = &self.filters {
+            self.history.extend_from_slice(mono);
+            let mut out = Vec::with_capacity(mono.len() * f.phases / f.step + 1);
+            while self.position / f.phases + f.taps <= self.history.len() {
+                let start = self.position / f.phases;
+                let phase = self.position % f.phases;
+                let filter = &f.coefficients[phase * f.taps..(phase + 1) * f.taps];
+                let window = &self.history[start..start + f.taps];
+                out.push(window.iter().zip(filter).map(|(s, c)| s * c).sum());
+                self.position += f.step;
+            }
+            let consumed = (self.position / f.phases).min(self.history.len());
+            self.history.drain(..consumed);
+            self.position -= consumed * f.phases;
+            out
+        } else {
+            mono.to_vec()
+        };
         self.hpf.process_in_place(&mut out);
         out
     }
@@ -234,4 +278,54 @@ fn synthesize_wav(notes: &[(f64, f64, f64, f64)]) -> Vec<u8> {
         wav.extend_from_slice(&i16_val.to_le_bytes());
     }
     wav
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Ganancia en dB de un tono puro tras convertirlo a 16 kHz.
+    fn tone_gain_db(src_rate: u32, freq: f64) -> f64 {
+        let input: Vec<f32> = (0..src_rate)
+            .map(|i| (2.0 * PI * freq * i as f64 / src_rate as f64).sin() as f32 * 0.5)
+            .collect();
+        let out = Resampler16k::new(src_rate, 1).push_interleaved_f32(&input);
+        let middle = &out[2_000..out.len() - 2_000];
+        let rms = (middle.iter().map(|s| (*s as f64).powi(2)).sum::<f64>() / middle.len() as f64).sqrt();
+        20.0 * (rms / (0.5 / 2f64.sqrt())).log10()
+    }
+
+    #[test]
+    fn resampler_keeps_speech_and_removes_what_would_alias() {
+        for rate in [44_100, 48_000, 96_000] {
+            for freq in [300.0, 1_000.0, 3_000.0, 6_000.0] {
+                let gain = tone_gain_db(rate, freq);
+                assert!(gain.abs() < 0.5, "{rate} Hz: {freq} Hz cambia {gain:.1} dB");
+            }
+            for freq in [8_500.0, 10_000.0, 13_000.0, 15_000.0] {
+                let gain = tone_gain_db(rate, freq);
+                assert!(gain < -60.0, "{rate} Hz: {freq} Hz se cuela a {gain:.1} dB");
+            }
+        }
+    }
+
+    #[test]
+    fn resampler_output_does_not_depend_on_block_size() {
+        for rate in [8_000, 16_000, 44_100, 48_000] {
+            let input: Vec<f32> = (0..rate).map(|i| ((i * i) as f32 * 0.001).sin() * 0.3).collect();
+            let mut whole = Resampler16k::new(rate, 1);
+            let mut expected = whole.push_interleaved_f32(&input);
+            expected.extend(whole.flush());
+
+            let mut split = Resampler16k::new(rate, 1);
+            let mut actual = Vec::new();
+            for block in input.chunks(441) {
+                actual.extend(split.push_interleaved_f32(block));
+            }
+            actual.extend(split.flush());
+
+            assert_eq!(actual, expected, "{rate} Hz");
+            assert!(actual.len().abs_diff(16_000) <= 1, "{rate} Hz: {} muestras", actual.len());
+        }
+    }
 }

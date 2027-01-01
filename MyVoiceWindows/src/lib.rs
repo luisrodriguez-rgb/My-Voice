@@ -79,7 +79,8 @@ mod tests {
             input.push(v);
             input.push(v);
         }
-        let out = rs.push_interleaved_f32(&input);
+        let mut out = rs.push_interleaved_f32(&input);
+        out.extend(rs.flush());
         assert!((out.len() as isize - 1600).abs() <= 2, "got {} samples", out.len());
 
         let lvl = compute_normalized_level(&out);

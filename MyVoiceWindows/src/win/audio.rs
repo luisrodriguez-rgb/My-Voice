@@ -163,14 +163,19 @@ where
 
         let mut resampler = Resampler16k::new(sample_rate, channels);
 
-        while !stop.load(Ordering::Relaxed) {
+        loop {
+            // Se lee antes de vaciar el búfer: al parar, da una última vuelta y no pierde la última sílaba.
+            let stopping = stop.load(Ordering::SeqCst);
             let mut packet_len = capture.GetNextPacketSize().unwrap_or(0);
             if packet_len == 0 {
+                if stopping {
+                    break;
+                }
                 thread::sleep(Duration::from_millis(15));
                 continue;
             }
 
-            while packet_len > 0 && !stop.load(Ordering::Relaxed) {
+            while packet_len > 0 {
                 let mut data_ptr = std::ptr::null_mut();
                 let mut frames = 0u32;
                 let mut flags = 0u32;
@@ -206,9 +211,16 @@ where
 
                 packet_len = capture.GetNextPacketSize().unwrap_or(0);
             }
+            if stopping {
+                break;
+            }
         }
 
         let _ = audio_client.Stop();
+        let tail = resampler.flush();
+        if !tail.is_empty() {
+            on_chunk(&tail, compute_normalized_level(&tail));
+        }
         Ok(())
     }
 }
