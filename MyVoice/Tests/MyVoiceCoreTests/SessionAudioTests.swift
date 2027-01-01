@@ -58,4 +58,31 @@ struct SessionAudioTests {
         _ = await finish(coordinator)
         #expect(snapshots.values.last { $0.phase == .finalizing }?.elapsedSeconds == 0.2)
     }
+
+    @Test("A microphone that delivers nothing at all triggers the silence alert")
+    func missingMicrophoneAlerts() async throws {
+        let (coordinator, snapshots) = makeCoordinator()
+        coordinator.beginSession { _ in }
+        try await Task.sleep(for: .seconds(4.5))
+        #expect(snapshots.values.contains { $0.isMicrophoneSilent })
+        _ = await finish(coordinator)
+    }
+
+    @Test("A microphone unplugged mid-dictation triggers the alert, and it clears when audio returns")
+    func unpluggedMicrophoneAlerts() async throws {
+        let (coordinator, snapshots) = makeCoordinator()
+        let voice = [Float](repeating: 0.08, count: 3_200)
+        coordinator.beginSession { _ in }
+        coordinator.feedAudio(voice, level: 0.5)
+        try await Task.sleep(for: .seconds(1))
+        #expect(!snapshots.values.contains { $0.isMicrophoneSilent })
+
+        try await Task.sleep(for: .seconds(2.5))
+        #expect(snapshots.values.last?.isMicrophoneSilent == true)
+
+        coordinator.feedAudio(voice, level: 0.5)
+        try await Task.sleep(for: .seconds(0.4))
+        #expect(snapshots.values.last?.isMicrophoneSilent == false)
+        _ = await finish(coordinator)
+    }
 }
