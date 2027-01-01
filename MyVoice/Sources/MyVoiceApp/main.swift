@@ -25,6 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var historyMenu: NSMenu!
     private var preferencesWindow: NSWindow?
     private var preferencesVM: PreferencesViewModel?
+    private var transcriptionWindow: NSWindow?
     private var escapeMonitor: Any?
     private var isRecording = false
     /// `true` for the few milliseconds between stopping and the last microphone buffer arriving.
@@ -66,6 +67,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         )
         toggleMenuItem.target = self
         menu.addItem(toggleMenuItem)
+
+        let transcribeItem = NSMenuItem(title: "Transcribir audio o video…", action: #selector(openTranscriptionAction), keyEquivalent: "")
+        transcribeItem.target = self
+        menu.addItem(transcribeItem)
 
         menu.addItem(.separator())
 
@@ -544,6 +549,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func openPreferencesAction() {
         openPreferences()
+    }
+
+    @objc private func openTranscriptionAction() {
+        if transcriptionWindow == nil {
+            let vm = FileTranscriptionViewModel(modelStore: modelStore) { [settingsStore] in settingsStore.current }
+            let window = NSWindow(contentViewController: NSHostingController(rootView: FileTranscriptionView(vm: vm)))
+            window.title = "Transcribir audio o video"
+            window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
+            window.setContentSize(NSSize(width: 560, height: 420))
+            window.isReleasedWhenClosed = false
+            window.center()
+            transcriptionWindow = window
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        transcriptionWindow?.makeKeyAndOrderFront(nil)
     }
 
     private func openPreferences() {
