@@ -38,6 +38,17 @@ if [[ -f "$ROOT_DIR/Resources/AppIcon.icns" ]]; then
     cp "$ROOT_DIR/Resources/AppIcon.icns" "$BUNDLE_DIR/Contents/Resources/AppIcon.icns"
 fi
 
+cp "$ROOT_DIR/../LICENSE" "$ROOT_DIR/../THIRD_PARTY_NOTICES.md" "$BUNDLE_DIR/Contents/Resources/"
+
+# package_dmg.sh pide los modelos dentro de la app; en una compilación local se usan los compartidos.
+if [[ "${BUNDLE_MODELS:-0}" == "1" ]]; then
+    "$ROOT_DIR/../scripts/fetch_tinyasr.sh" --models
+    mkdir -p "$BUNDLE_DIR/Contents/Resources/Models"
+    while read -r _ name; do
+        cp "$ROOT_DIR/../tinyasr/models/$name" "$BUNDLE_DIR/Contents/Resources/Models/"
+    done < "$ROOT_DIR/../scripts/tinyasr_models.sha256"
+fi
+
 cat > "$BUNDLE_DIR/Contents/Info.plist" <<'EOF'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

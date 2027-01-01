@@ -32,6 +32,18 @@ public struct TinyASRModelStore: Sendable {
         return TinyASRModelStore(directory: appSupport.appendingPathComponent("TinyASR/models", isDirectory: true))
     }
 
+    /// The shared models when installed; otherwise the copy inside the app (`Resources/Models`), if it has one.
+    /// This lets a downloaded app work right away without any network access.
+    public static func sharedOrBundled(
+        named packName: String = "en-es-it-pt",
+        shared: TinyASRModelStore = .shared,
+        bundle: Bundle = .main
+    ) -> TinyASRModelStore {
+        guard (try? shared.resolvePack(named: packName)) == nil, let resources = bundle.resourceURL else { return shared }
+        let bundled = TinyASRModelStore(directory: resources.appendingPathComponent("Models", isDirectory: true))
+        return (try? bundled.resolvePack(named: packName)) == nil ? shared : bundled
+    }
+
     public init(directory: URL) {
         self.directory = directory
     }

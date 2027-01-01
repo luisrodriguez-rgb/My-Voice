@@ -8,7 +8,8 @@ import MyVoiceCore
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let settingsStore = DictationSettingsStore()
     private let historyStore = DictationHistoryStore()
-    private lazy var coordinator = DictationCoordinator(modelStore: .shared, settingsStore: settingsStore)
+    private let modelStore = TinyASRModelStore.sharedOrBundled()
+    private lazy var coordinator = DictationCoordinator(modelStore: modelStore, settingsStore: settingsStore)
     private let audioCapture = AudioCaptureEngine()
     private let hotKeyManager = GlobalHotKeyManager()
     private let hud = DictationHUDPanel()
