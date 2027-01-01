@@ -1,11 +1,14 @@
 //! Inserción de texto en el cursor activo de Windows:
 //! 1. Respalda el texto previo del portapapeles (con tope de seguridad de 4 MB).
-//! 2. Coloca el texto transcrito en el portapapeles UTF-16 (`CF_UNICODETEXT`).
+//! 2. Coloca el texto transcrito en el portapapeles UTF-16 (`CF_UNICODETEXT`), marcado para que Windows no lo
+//!    guarde en el historial (Win+V) ni lo sincronice con la nube.
 //! 3. Detecta protección UIPI (ventana en primer plano elevada como Administrador): si hay UIPI,
 //!    deja el texto copiado en el portapapeles y avisa con un toast en lugar de fallar en silencio.
-//! 4. Espera a que sueltes `Ctrl`/`Alt`, envía `Ctrl+V` sintético vía `SendInput` y restaura el portapapeles.
+//! 4. Espera a que sueltes `Ctrl`/`Alt`, envía `Ctrl+V` sintético vía `SendInput` y restaura el portapapeles
+//!    (o lo vacía si antes no había texto, para no dejar ahí el dictado).
 
 use std::{thread, time::Duration};
+use windows::core::{PCWSTR, w};
 use windows::Win32::{
     Foundation::*,
     Security::*,
@@ -16,6 +19,14 @@ use windows::Win32::{
 
 const MAX_SAVED_CLIPBOARD_BYTES: usize = 4 * 1024 * 1024;
 const CF_UNICODETEXT_ID: u32 = 13;
+
+/// Formatos con los que Windows permite excluir un contenido del historial y de la nube:
+/// <https://learn.microsoft.com/windows/win32/dataxchg/clipboard-formats#cloud-clipboard-and-clipboard-history-formats>
+const PRIVATE_FORMATS: [PCWSTR; 3] = [
+    w!("ExcludeClipboardContentFromMonitorProcessing"),
+    w!("CanIncludeInClipboardHistory"),
+    w!("CanUploadToCloudClipboard"),
+];
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum DeliveryOutcome {
@@ -34,6 +45,8 @@ pub fn deliver_text_to_cursor(text: &str) -> DeliveryOutcome {
     if let Err(err) = write_clipboard_unicode_text(text) {
         return DeliveryOutcome::Failed(err);
     }
+    // Se toma ya: si copias algo mientras se pega, el número cambia y no se sobrescribe.
+    let injected_seq = unsafe { GetClipboardSequenceNumber() };
 
     if is_foreground_window_elevated_above_us() {
         return DeliveryOutcome::CopiedToClipboard(
@@ -58,15 +71,17 @@ pub fn deliver_text_to_cursor(text: &str) -> DeliveryOutcome {
     send_ctrl_v();
 
     // Restaurar el texto previo del portapapeles tras 500 ms (tiempo suficiente para apps Electron).
-    if let Some(prev) = previous_text {
-        let injected_seq = unsafe { GetClipboardSequenceNumber() };
-        thread::spawn(move || {
-            thread::sleep(Duration::from_millis(500));
-            if unsafe { GetClipboardSequenceNumber() } == injected_seq {
-                let _ = write_clipboard_unicode_text(&prev);
+    thread::spawn(move || {
+        thread::sleep(Duration::from_millis(500));
+        if unsafe { GetClipboardSequenceNumber() } == injected_seq {
+            match previous_text {
+                Some(prev) => {
+                    let _ = write_clipboard_unicode_text(&prev);
+                }
+                None => clear_clipboard(),
             }
-        });
-    }
+        }
+    });
 
     DeliveryOutcome::Inserted
 }
@@ -128,34 +143,52 @@ fn read_clipboard_unicode_text() -> Option<String> {
     }
 }
 
+fn clear_clipboard() {
+    unsafe {
+        if OpenClipboard(None).is_ok() {
+            let _ = EmptyClipboard();
+            let _ = CloseClipboard();
+        }
+    }
+}
+
 fn write_clipboard_unicode_text(text: &str) -> Result<(), String> {
     let wide: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
-    let byte_len = wide.len() * 2;
 
     unsafe {
         OpenClipboard(None).map_err(|e| format!("No se pudo abrir el portapapeles: {e}"))?;
         let _ = EmptyClipboard();
+        // Las marcas van antes que el texto. Un DWORD 0 significa "no incluir" / "no subir".
+        for name in PRIVATE_FORMATS {
+            let format = RegisterClipboardFormatW(name);
+            if format != 0 {
+                let _ = set_clipboard_data(format, &[0u16; 2]);
+            }
+        }
+        let result = set_clipboard_data(CF_UNICODETEXT_ID, &wide);
+        let _ = CloseClipboard();
+        result
+    }
+}
 
-        let hmem = GlobalAlloc(GMEM_MOVEABLE, byte_len)
-            .map_err(|e| {
-                let _ = CloseClipboard();
-                format!("GlobalAlloc falló: {e}")
-            })?;
+/// Copia `units` a memoria global y la entrega al portapapeles, que debe estar abierto.
+unsafe fn set_clipboard_data(format: u32, units: &[u16]) -> Result<(), String> {
+    unsafe {
+        let hmem = GlobalAlloc(GMEM_MOVEABLE, std::mem::size_of_val(units))
+            .map_err(|e| format!("GlobalAlloc falló: {e}"))?;
         let dst = GlobalLock(hmem) as *mut u16;
         if dst.is_null() {
             let _ = GlobalFree(Some(hmem));
-            let _ = CloseClipboard();
             return Err("GlobalLock devolvió puntero nulo".into());
         }
-        std::ptr::copy_nonoverlapping(wide.as_ptr(), dst, wide.len());
+        std::ptr::copy_nonoverlapping(units.as_ptr(), dst, units.len());
         let _ = GlobalUnlock(hmem);
 
-        if SetClipboardData(CF_UNICODETEXT_ID, Some(HANDLE(hmem.0))).is_err() {
+        // Si tiene éxito, la memoria pasa a ser de Windows y no hay que liberarla.
+        if let Err(e) = SetClipboardData(format, Some(HANDLE(hmem.0))) {
             let _ = GlobalFree(Some(hmem));
-            let _ = CloseClipboard();
-            return Err("SetClipboardData falló".into());
+            return Err(format!("SetClipboardData falló: {e}"));
         }
-        let _ = CloseClipboard();
         Ok(())
     }
 }
