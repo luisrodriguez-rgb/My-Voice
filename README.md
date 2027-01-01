@@ -169,6 +169,7 @@ Medidos localmente sobre **audios reales de WhatsApp** y un **video MP4 de una c
 - **Espaciado inteligente al cursor:** inspecciona el carácter previo al cursor (`AXSelectedTextRange` en macOS / `UI Automation` en Windows) para evitar palabras pegadas (`TRANSCRIBE` + `Esto` → `TRANSCRIBE Esto`) y restaura tu portapapeles original tras pegar (hasta 64 MB en macOS; te avisa si no pudo).
 - **El dictado no sale de tu Mac por el portapapeles:** el texto se escribe solo para este equipo (sin Portapapeles Universal / Handoff) y, mientras se pega, lleva las marcas que respetan los gestores de portapapeles para no guardarlo.
 - **Transcribe archivos:** **Transcribir audio o video…** en la barra de menú abre grabaciones, videos y notas de voz de WhatsApp (`.opus`), detecta el idioma y guarda el resultado como texto, texto con tiempos o subtítulos `.srt`. WebM y MKV necesitan `ffmpeg`.
+- **En Windows,** el dictado se marca para que no entre en el historial del portapapeles (`Win+V`) ni se sincronice con la nube.
 - **Sin palabras cortadas:** el micrófono abre antes de cargar el modelo (el sonido de inicio confirma que ya escucha) y, al detener, espera el último bloque de audio antes de transcribir.
 - **Context Biasing automático (sin reentrenar):** combina tu diccionario personal (*Dockito, MandaLemon, My-Voice, Rust, Swift…*) con el título de la ventana activa y hasta 500 caracteres previos al cursor — omitiendo siempre campos de contraseña (`AXSecureTextField` / `CurrentIsPassword`).
 - **Protección contra modo Bluetooth HFP y sesiones largas:** prefiere el micrófono integrado/cableado sobre auriculares Bluetooth Hands-Free, aplica filtro pasa-altos de 80 Hz sin *audio ducking*, fusiona chunks (*coalescing*) sin trabas en el hilo UI, rota sesiones en pausas naturales (135 s–185 s) y libera la RAM tras 5 min de inactividad.
@@ -262,7 +263,7 @@ My-Voice/
 
 ## Pruebas automatizadas
 
-El repositorio incluye **39 pruebas automatizadas** (32 en Swift 6 con `-warnings-as-errors` + 7 en Rust). GitHub Actions las ejecuta en macOS y Windows en cada pull request.
+El repositorio incluye **46 pruebas automatizadas** (32 en Swift 6 con `-warnings-as-errors` + 14 en Rust). GitHub Actions las ejecuta en macOS y Windows en cada pull request.
 
 Una de ellas dicta frases en español e inglés con las voces de macOS, sin abrir el micrófono, y falla si se pierde la primera o la última palabra o si se equivoca en más del 15 %. Las que usan el modelo requieren tenerlo instalado, y 2 solo comprueban algo si les pasas tus propios audios:
 
@@ -273,7 +274,7 @@ Una de ellas dicta frases en español e inglés con las voces de macOS, sin abri
 # 26 pruebas en MyVoice macOS (reconocimiento con voz, transcripción de archivos, audio sin cortes, portapapeles, micrófono mudo o desconectado, espaciado, historial y dictado)
 ./MyVoice/scripts/run_tests.sh
 
-# 7 pruebas en MyVoiceWindows + chequeo estático del backend Win32 (windows 0.62)
+# 14 pruebas en MyVoiceWindows + chequeo estático del backend Win32 (windows 0.62)
 cargo test --locked --manifest-path MyVoiceWindows/Cargo.toml
 cargo check --locked --manifest-path MyVoiceWindows/Cargo.toml --target x86_64-pc-windows-msvc
 ```
