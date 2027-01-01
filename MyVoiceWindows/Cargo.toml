@@ -1,0 +1,36 @@
+[package]
+name = "myvoice-win"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+description = "Motor de dictado global 100% offline en Rust puro para Windows (Win32 + WASAPI + TinyASR), diseñado para integrarse sin fricción en Dockito o apps nativas."
+
+[dependencies]
+# Motor ASR INT4 100% Rust puro (0 dependencias externas, Apache-2.0).
+# Nota: el repo completo de `dkaraush/tinyasr` contiene >1 GB de modelos binarios en `models/`.
+# Usar path local (clonado con sparse checkout solo de `src/` ~1.4 MB via scripts/fetch_tinyasr_src.sh)
+# evita descargas pesadas en Cargo y en GitHub Actions.
+tinyasr = { path = "../tinyasr" }
+
+# Misma versión de `windows` (0.62) que usa jcv47/dockito: cero duplicación en Cargo.lock.
+[target.'cfg(windows)'.dependencies]
+windows-core = "0.62"
+windows = { version = "0.62", features = [
+  "Win32_Devices_FunctionDiscovery",
+  "Win32_Foundation",
+  "Win32_Media_Audio",
+  "Win32_Media_Audio_Endpoints",
+  "Win32_Media_Multimedia",
+  "Win32_Security",
+  "Win32_System_Com",
+  "Win32_System_Com_StructuredStorage",
+  "Win32_System_DataExchange",
+  "Win32_System_LibraryLoader",
+  "Win32_System_Memory",
+  "Win32_System_Threading",
+  "Win32_System_Variant",
+  "Win32_UI_Accessibility",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_Shell_PropertiesSystem",
+  "Win32_UI_WindowsAndMessaging",
+] }
