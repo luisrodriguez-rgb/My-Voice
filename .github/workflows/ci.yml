@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    name: macOS (Swift 6)
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      # A missing model or system voice must fail here instead of skipping the tests that need it.
+      MYVOICE_REQUIRE_ALL_TESTS: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the speech engine
+        run: ./TinyASRSwift/scripts/build_xcframework.sh
+      - name: Install verified models
+        run: ./TinyASRSwift/scripts/install_shared_models.sh
+      - name: Test TinyASRSwift
+        run: ./TinyASRSwift/scripts/run_tests.sh
+      - name: Test MyVoice
+        run: ./MyVoice/scripts/run_tests.sh
+      - name: Bundle and sign (ad hoc)
+        run: ./MyVoice/scripts/bundle_app.sh
+
+  windows:
+    name: Windows (Rust)
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Fetch the speech engine and verified models
+        run: ./scripts/fetch_tinyasr.sh --models
+      - name: Install models where the crate looks for them
+        run: |
+          models="$(cygpath "$LOCALAPPDATA")/TinyASR/models"
+          mkdir -p "$models"
+          cp tinyasr/models/*.{tzf,onnx,tpar,bin} "$models/"
+      - name: Test myvoice-win
+        run: cargo test --locked --manifest-path MyVoiceWindows/Cargo.toml
