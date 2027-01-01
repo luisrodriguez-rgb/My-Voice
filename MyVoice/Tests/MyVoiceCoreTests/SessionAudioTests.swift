@@ -33,4 +33,29 @@ struct SessionAudioTests {
         _ = await finish(coordinator)
         #expect(snapshots.values.contains { $0.phase == .loadingModel })
     }
+
+    @Test("Audio fed while the model is still loading is kept")
+    func audioBeforeModelIsReady() async {
+        let (coordinator, snapshots) = makeCoordinator()
+        coordinator.beginSession { _ in }
+        for _ in 0..<5 { coordinator.feedAudio([Float](repeating: 0, count: 3_200), level: 0) }
+        _ = await finish(coordinator)
+
+        let finalizing = snapshots.values.first { $0.phase == .finalizing }
+        #expect(snapshots.values.contains { $0.phase == .loadingModel })
+        #expect(finalizing?.elapsedSeconds == 1.0)
+    }
+
+    @Test("Audio from a cancelled session does not reach the next one")
+    func cancelledAudioIsDropped() async {
+        let (coordinator, snapshots) = makeCoordinator()
+        coordinator.beginSession { _ in }
+        coordinator.feedAudio([Float](repeating: 0, count: 16_000), level: 0)
+        coordinator.cancelSession()
+        coordinator.feedAudio([Float](repeating: 0, count: 16_000), level: 0)
+        coordinator.beginSession { _ in }
+        coordinator.feedAudio([Float](repeating: 0, count: 3_200), level: 0)
+        _ = await finish(coordinator)
+        #expect(snapshots.values.last { $0.phase == .finalizing }?.elapsedSeconds == 0.2)
+    }
 }

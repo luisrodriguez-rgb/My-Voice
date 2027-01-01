@@ -26,6 +26,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var preferencesVM: PreferencesViewModel?
     private var escapeMonitor: Any?
     private var isRecording = false
+    /// `true` for the few milliseconds between stopping and the last microphone buffer arriving.
+    private var isDrainingAudio = false
     private var sessionGeneration: UInt64 = 0
     private var activeStartContext = LiveCaretContext()
 
@@ -248,7 +250,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func startDictation() {
-        guard !isRecording else { return }
+        guard !isRecording, !isDrainingAudio else { return }
         switch AVCaptureDevice.authorizationStatus(for: .audio) {
         case .authorized:
             beginCaptureAndSession()
@@ -283,38 +285,50 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         updateStatusIcon(recording: true)
         toggleMenuItem.title = stopMenuTitle()
-        feedback.play(.start, soundEnabled: currentSettings.playSounds, hapticsEnabled: currentSettings.playHaptics)
         startEscapeMonitor()
+
+        // Open the microphone before loading the model: the coordinator keeps the first words until it is ready.
+        do {
+            let coord = coordinator
+            try audioCapture.start(preferredDeviceID: preferredMicID) { chunk in
+                coord.feedAudio(chunk.samples16k, level: chunk.level)
+            }
+        } catch {
+            resetRecordingUI()
+            hud.showTransientBanner(error.localizedDescription, duration: 3.5)
+            return
+        }
 
         coordinator.beginSession(liveContext: liveContext) { [weak self] result in
             Task { @MainActor [weak self] in
                 guard let self, self.isRecording, self.sessionGeneration == expectedGen else { return }
-                switch result {
-                case .success:
-                    do {
-                        let coord = self.coordinator
-                        try self.audioCapture.start(preferredDeviceID: preferredMicID) { chunk in
-                            coord.feedAudio(chunk.samples16k, level: chunk.level)
-                        }
-                    } catch {
-                        self.resetRecordingUI()
-                        self.coordinator.cancelSession()
-                        self.hud.showTransientBanner(error.localizedDescription, duration: 3.5)
-                    }
-                case .failure(let error):
+                if case .failure(let error) = result {
                     self.resetRecordingUI()
+                    self.audioCapture.stop()
                     self.hud.showTransientBanner(error.localizedDescription, duration: 4.0)
                 }
             }
         }
+
+        // Cue only once the microphone is really open, so speaking right after it is safe.
+        feedback.play(.start, soundEnabled: currentSettings.playSounds, hapticsEnabled: currentSettings.playHaptics)
     }
 
     private func stopDictationAndInsert() {
         guard isRecording else { return }
         sessionGeneration &+= 1
         resetRecordingUI()
-        audioCapture.stop()
 
+        isDrainingAudio = true
+        audioCapture.finish { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.isDrainingAudio = false
+                self?.finishSessionAndInsert()
+            }
+        }
+    }
+
+    private func finishSessionAndInsert() {
         coordinator.finishSession { [weak self] finalText in
             Task { @MainActor [weak self] in
                 guard let self else { return }
