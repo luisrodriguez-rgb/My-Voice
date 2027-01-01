@@ -4,22 +4,22 @@
 
 # My-Voice
 
-**Dictado global en tiempo real y transcripción 100% local para macOS (Apple Silicon).**
-Binario nativo de **2.0 MB** + paquete **Swift 6** sobre [TinyASR](https://github.com/dkaraush/tinyasr) (INT4 SIMD en Rust + Apple GCD).
+**Dictado global en tiempo real y transcripción 100% local para macOS y Windows.**
+Un solo motor **Rust INT4** ([TinyASR](https://github.com/dkaraush/tinyasr), 0 dependencias) impulsando una app nativa **Swift 6** en macOS (**2.5 MB**) y el crate **`myvoice-win`** en Rust puro para Windows / [Dockito](https://github.com/jcv47/dockito) (**+~0.6 MB**).
 Sin nube. Sin suscripciones. Sin telemetría.
 
-[![macOS 13+](https://img.shields.io/badge/macOS-13%2B_Apple_Silicon-16171A?style=flat-square&logo=apple&logoColor=F4F2ED)](https://github.com/luisrodriguez-rgb/My-Voice)
-[![Windows Rust](https://img.shields.io/badge/Windows-myvoice--win_(Dockito)-16171A?style=flat-square&logo=rust&logoColor=C8B89D)](MyVoiceWindows/DOCKITO_INTEGRATION.md)
-[![Swift 6](https://img.shields.io/badge/Swift-6_Strict_Concurrency-16171A?style=flat-square&logo=swift&logoColor=E84A27)](https://www.swift.org/)
-[![Binario 2.5 MB](https://img.shields.io/badge/MyVoice.app-2.5_MB-E84A27?style=flat-square)](MyVoice/)
+[![macOS 13+](https://img.shields.io/badge/macOS-13%2B_Apple_Silicon-16171A?style=flat-square&logo=apple&logoColor=F4F2ED)](MyVoice/)
+[![Windows 10/11](https://img.shields.io/badge/Windows_10%2F11-myvoice--win_(Rust)-16171A?style=flat-square&logo=rust&logoColor=C8B89D)](MyVoiceWindows/DOCKITO_INTEGRATION.md)
+[![Swift 6](https://img.shields.io/badge/Swift-6_Strict_Concurrency-16171A?style=flat-square&logo=swift&logoColor=E84A27)](TinyASRSwift/)
+[![Binario](https://img.shields.io/badge/Peso-2.5_MB_Mac_%7C_%2B0.6_MB_Win-E84A27?style=flat-square)](docs/assets/architecture.svg)
 [![Modelo 35 MB](https://img.shields.io/badge/Modelo_INT4-35_MB-16171A?style=flat-square)](TinyASRSwift/)
 [![Apache-2.0](https://img.shields.io/badge/Licencia-Apache_2.0-16171A?style=flat-square)](LICENSE)
 
-[Instalación rápida](#instalación-rápida) · [Benchmarks reales](#benchmarks-reales-apple-m5) · [Comparativa](#comparativa) · [Atajos y UX](#diseñado-para-dictar-sin-fricción) · [Windows / Dockito](#windows-y-ecosistema-dockito-myvoicewindows) · [SDK Swift 6](#usar-tinyasrswift-en-tus-propias-apps) · [Pruebas](#pruebas-automatizadas)
+[Instalación rápida](#instalación-rápida) · [macOS vs. Windows](#macos-vs-windows) · [Benchmarks reales](#benchmarks-reales-apple-m5) · [Comparativa](#comparativa-frente-a-alternativas) · [Atajos y UX](#diseñado-para-dictar-sin-fricción) · [SDKs (Swift 6 y Rust)](#usar-el-motor-en-tus-propias-apps) · [Pruebas](#pruebas-automatizadas)
 
 <br />
 
-<img src="docs/assets/hero-banner.jpg" alt="My-Voice HUD flotante escuchando con doble Command (⌘ + ⌘) y dictado local en tiempo real" width="920" />
+<img src="docs/assets/hero-banner.jpg" alt="My-Voice HUD flotante escuchando con 6 barras duales animadas y dictado local en tiempo real" width="920" />
 
 </div>
 
@@ -27,7 +27,9 @@ Sin nube. Sin suscripciones. Sin telemetría.
 
 ## Instalación rápida
 
-Requiere **macOS 13+ (Apple Silicon)**, **Swift 6** (Xcode o Command Line Tools) y **Rust (`cargo`)** solo para la primera compilación de `libtinyasr.a`.
+### macOS (Apple Silicon, macOS 13+)
+
+Requiere **Swift 6** (Xcode o Command Line Tools) y **Rust (`cargo`)** solo para la primera compilación de `libtinyasr.a`.
 
 ```bash
 git clone https://github.com/luisrodriguez-rgb/My-Voice.git && cd My-Voice
@@ -42,7 +44,42 @@ git clone https://github.com/luisrodriguez-rgb/My-Voice.git && cd My-Voice
 ./MyVoice/scripts/bundle_app.sh --install && open /Applications/MyVoice.app
 ```
 
-> **Primer uso:** abre el ícono de micrófono en la barra de menú → **Preferencias y Diccionario… → Permisos** y habilita **Micrófono** y **Accesibilidad** (para pegar directo donde esté tu cursor). Pulsa **`⌘ + ⌘`** en cualquier app, habla y vuelve a pulsar **`⌘ + ⌘`**.
+> **Primer uso en macOS:** abre el ícono de micrófono en la barra de menú → **Preferencias y Diccionario… → Permisos** y habilita **Micrófono** y **Accesibilidad** (para pegar directo donde esté tu cursor). Pulsa **`⌘ + ⌘`** en cualquier app, habla y vuelve a pulsar **`⌘ + ⌘`**.
+
+### Windows 10/11 (crate Rust puro `myvoice-win` · listo para Dockito o app standalone)
+
+Requiere **Rust (`edition = "2024"`)**. Usa exactamente **`windows = "0.62"`** (misma versión que [`jcv47/dockito`](https://github.com/jcv47/dockito)), sin `serde`, sin WebView y sin Electron.
+
+```bash
+git clone https://github.com/luisrodriguez-rgb/My-Voice.git && cd My-Voice
+
+# 1. Descargar solo el código fuente Rust de tinyasr (~1.4 MB, evita bajar >1 GB de modelos binarios)
+./MyVoiceWindows/scripts/fetch_tinyasr_src.sh
+
+# 2. Verificar el backend Win32 y ejecutar las pruebas del crate
+cargo test --manifest-path MyVoiceWindows/Cargo.toml
+```
+
+> **Integración directa en Dockito:** sigue los 4 pasos y el adaptador listo `src/dock/voice.rs` en [`MyVoiceWindows/DOCKITO_INTEGRATION.md`](MyVoiceWindows/DOCKITO_INTEGRATION.md). Los modelos de 35 MB se descargan bajo demanda en `%LOCALAPPDATA%\TinyASR\models` para que el `.exe` nunca se infle.
+
+---
+
+## macOS vs. Windows
+
+Ambos ecosistemas comparten el mismo motor **Rust INT4 (`tinyasr`)**, la misma cápsula visual (6 barras duales bermellón/plata + modos Glass, Oscuro y Claro + mini-píldora), el mismo espaciado inteligente al cursor, *Context Biasing* y alerta de micrófono mudo (`> 3.2 s`):
+
+| Dimensión | **macOS (`MyVoice.app` + `TinyASRSwift`)** | **Windows (`myvoice-win` + `Dockito`)** |
+| --- | --- | --- |
+| **Stack** | Swift 6 + SwiftUI/AppKit + Rust (`CTinyASR.xcframework`) | **100% Rust (`edition 2024`)** + Win32 / WinRT (`windows 0.62`) |
+| **Peso del binario** | **2.5 MB** (`.app` completa ~4.2 MB con ícono Retina) | **`+~0.6 MB`** dentro de `dockito.exe` (~4.9 MB total) |
+| **Modelos en disco** | ~35 MB en `~/Library/Application Support/TinyASR/models` | ~35 MB bajo demanda en `%LOCALAPPDATA%\TinyASR\models` |
+| **RAM en reposo** | ~15–20 MB app · **0 MB** modelos (auto-unload 5 min) | **0 MB adicionales** sobre Dockito (auto-unload 5 min) |
+| **CPU / SIMD** | Apple Silicon **NEON** + Apple GCD P-cores (`63–113× RT`) | **x86_64 AVX2 / ARM64 NEON** · pool 4 hilos (`~35–75× RT`) |
+| **HUD y vidrio** | `NSVisualEffectView(.hudWindow)` + SwiftUI 60 fps | `src/glass.rs` (WinRT `Composition`) + `hud_draw.rs` BGRA |
+| **Captura de audio** | `AVAudioEngine` + HPF 80 Hz + Anti-Bluetooth HFP | WASAPI `IAudioCaptureClient` + HPF 80 Hz + Anti-HFP |
+| **Atajos globales** | `⌘+⌘`, `⌥+⌥`, `⌥ Der ×2`, Hold `⌥ Der`, `⌃⌥Espacio` | `Ctrl+Ctrl`, `Alt+Alt`, `Alt Der ×2`, Hold `Alt Der`, `Ctrl+Alt+Espacio` |
+| **Contexto y pegado** | `AXUIElement` (sin contraseñas) + `CGEvent (⌘V)` | `UI Automation` (sin contraseñas) + `SendInput (Ctrl+V)` + defensa UIPI |
+| **Audio / Háptica** | Micro-sonidos WAV en memoria + trackpad háptico | Micro-sonidos WAV en memoria (`PlaySoundW`, 0 archivos en disco) |
 
 ---
 
@@ -78,7 +115,7 @@ Medidos localmente sobre **audios reales de WhatsApp** y un **video MP4 de una c
 
 ### 3. Huella del sistema
 
-- **Tamaño de `MyVoice.app` (Release, stripped):** `2.5 MB` (binario nativo)
+- **Tamaño del binario:** `2.5 MB` en macOS (`MyVoice.app`) · `+~0.6 MB` al integrarse en Windows (`Dockito`)
 - **Modelo cuantizado INT4 (`en-es-it-pt.tzf`):** `35 MB` (~42 MB con Silero VAD, `tinylid` y `tinypar`)
 - **Carga en frío del modelo:** `191 ms` · **Detección de idioma (`tinylid`):** `22 ms` carga / `72–134 ms` inferencia (5/5 aciertos)
 - **RAM en reposo:** **`0 MB`** de modelos cargados (descarga automática tras 5 min de inactividad)
@@ -87,18 +124,19 @@ Medidos localmente sobre **audios reales de WhatsApp** y un **video MP4 de una c
 
 ---
 
-## Comparativa
+## Comparativa frente a alternativas
 
-| Característica | **My-Voice** | Wispr Flow / Aqua Voice | Superwhisper / MacWhisper | Apple Dictation / `SFSpeech` |
+| Característica | **My-Voice** | Wispr Flow / Aqua Voice | Superwhisper / MacWhisper | Dictado nativo (macOS / Win) |
 | --- | --- | --- | --- | --- |
-| **Privacidad** | **100% local y offline** | Nube (envía tu audio) | Local (Whisper) | Local / híbrido |
-| **Precio y licencia** | **Gratis · Apache-2.0** | Suscripción mensual | Freemium / licencia Pro | Incluido en macOS |
-| **Peso del modelo** | **35 MB (INT4)** | Nube | 500 MB – 3 GB | Integrado en sistema |
-| **Tamaño de la app** | **2.0 MB nativa Swift 6** | ~150+ MB | ~100–300 MB | Integrado |
+| **Plataformas** | **macOS + Windows (Rust)** | macOS / Windows | Solo macOS | Dependiente del SO |
+| **Privacidad** | **100% local y offline** | Nube (envía tu audio) | Local (Whisper) | Híbrido / nube |
+| **Precio y licencia** | **Gratis · Apache-2.0** | Suscripción mensual | Freemium / licencia Pro | Incluido en SO |
+| **Peso del modelo** | **35 MB (INT4)** | Nube | 500 MB – 3 GB | Integrado |
+| **Tamaño del binario** | **2.5 MB Mac / +0.6 MB Win** | ~150+ MB | ~100–300 MB | Integrado |
 | **Transcripción en vivo** | **Streaming en tiempo real** | Sí (con latencia de red) | Batch al soltar (en la mayoría) | Sí (se corta en audios largos) |
 | **Audios largos (`1 h+`, `.opus`)** | **Sí · 65.7× RT · RAM constante** | No aplica / límites | Sí (más pesado en RAM/GPU) | Falla en `.opus` y corta > 1 min |
-| **Context Biasing (pantalla + diccionario)** | **Sí (ventana AX + 500 chars)** | Sí (nube) | Limitado / prompts | No |
-| **Anti-Bluetooth HFP (AirPods)** | **Sí (prefiere mic interno)** | No | Variable | No |
+| **Context Biasing (pantalla + diccionario)** | **Sí (AX / UIA + 500 chars)** | Sí (nube) | Limitado / prompts | No |
+| **Anti-Bluetooth HFP (AirPods)** | **Sí (CoreAudio + WASAPI)** | No | Variable | No |
 
 ---
 
@@ -106,43 +144,29 @@ Medidos localmente sobre **audios reales de WhatsApp** y un **video MP4 de una c
 
 ### 5 activadores globales sin chocar con tus atajos
 
-Elige el que mejor se adapte a tu flujo desde la barra de menú o **Preferencias**:
+| Modo | En macOS | En Windows (`myvoice-win`) | Comportamiento |
+| --- | --- | --- | --- |
+| **Doble tecla simétrica *(defecto)*** | **`⌘ Izq + ⌘ Der`** | **`Ctrl Izq + Ctrl Der`** | Toggle (inicia / detiene) sin chocar con atajos ni menú Inicio |
+| **Alternativa simétrica** | **`⌥ Izq + ⌥ Der`** | **`Alt Izq + Alt Der`** | Toggle con dos pulgares |
+| **Una sola mano** | **`⌥ Derecho ×2`** | **`Alt Derecho ×2`** | Doble toque rápido |
+| **Push-to-Talk** | **Mantener `⌥ Der`** | **Mantener `Alt Der`** | Habla mientras sostienes; suelta e inserta |
+| **Atajo clásico** | **`⌃⌥Espacio`** | **`Ctrl+Alt+Espacio`** | Compatible en cualquier teclado |
 
-| Activador | Modo | Por qué existe |
-| --- | --- | --- |
-| **`⌘ Izq + ⌘ Der`** *(por defecto)* | Toggle (inicia / detiene) | Dos pulgares sobre ambas teclas Command vía IOKit: cero conflictos con cualquier app de macOS |
-| **`⌥ Izq + ⌥ Der`** | Toggle | Alternativa simétrica para teclados donde prefieres no tocar `⌘` |
-| **`⌥ Derecho ×2`** | Toggle | Doble toque rápido en una sola mano |
-| **Mantener `⌥ Derecho`** | Push-to-Talk | Habla mientras sostienes la tecla; suelta y el texto aparece al instante |
-| **`⌃⌥Espacio`** | Toggle (Carbon) | Atajo clásico global que funciona incluso sin permisos de Accesibilidad |
+### Detalles de ingeniería que se notan todos los días
 
-### Detalles de ingeniería que se notan al usarlo todos los días
-
-- **HUD cápsula con 3 estilos y modo compacto:** elige entre **Traslúcido (Apple Glass)**, **Oscuro (Titanio)** o **Claro (Porcelana)** desde la barra de menú o Preferencias, con **6 barras duales animadas a 60 fps**, modo **mini-píldora compacta**, y posición personalizable (**Abajo centrado**, **Arriba bajo el notch**, **Seguir al cursor** en vivo con pausa al pasar encima, o **arrastrar y recordar**).
-- **Alerta de micrófono mudo + micro-sonidos propios + háptica:** si pasan `> 3.2 s` sin señal audible, el HUD cambia a borde ámbar con aviso *"No se detecta voz · revisa el micrófono"* (expandiéndose incluso en modo compacto). Incluye micro-tonos armónicos sintetizados en memoria (cero archivos extra) y pulso háptico sutil en trackpad.
-- **Espaciado inteligente al cursor:** inspecciona el carácter inmediatamente anterior al cursor mediante Accessibility (`AXSelectedTextRange`) para evitar palabras pegadas (`TRANSCRIBE` + `Esto` → `TRANSCRIBE Esto`) y restaura tu portapapeles original tras pegar (con tope de seguridad de 4 MB).
-- **Context Biasing automático (sin reentrenar):** combina tu diccionario personal (*MandaLemon, My-Sound, Bun, Swift, FFmpeg…*) con el título de la ventana activa y hasta 500 caracteres previos al cursor — omitiendo automáticamente `AXSecureTextField` (campos de contraseña).
-- **Protección contra modo Bluetooth HFP:** en modo automático, `MicrophoneCatalog` (CoreAudio) prefiere el micrófono integrado del Mac cuando usas AirPods o audífonos Bluetooth, evitando que tu música o llamada caiga a calidad telefónica de 8 kHz. También puedes elegir cualquier micrófono manualmente desde la barra de menú.
-- **Sesiones largas sin fugas ni recortes:** filtro pasa-altos de 80 Hz sin bajar el volumen del sistema (*no audio ducking*), reinicio limpio de `AVAudioEngine` tras *sleep/wake* o cambios de auriculares, fusión de chunks (*coalescing*) sin trabas en el hilo principal, rotación transparente de sesión en pausas naturales (135 s–185 s), historial de los últimos 10 dictados e inicio automático con macOS (`SMAppService.mainApp`).
+- **HUD cápsula con 3 estilos y modo compacto:** elige entre **Traslúcido (Apple Glass)**, **Oscuro (Titanio)** o **Claro (Porcelana)** con **6 barras duales animadas a 60 fps**, modo **mini-píldora compacta** (`208 × 54 pt`) y posición personalizable (**Abajo centrado**, **Arriba bajo el notch**, **Seguir al cursor** con pausa al pasar encima, o **arrastrar y recordar**).
+- **Alerta de micrófono mudo + micro-sonidos propios + háptica:** si pasan `> 3.2 s` sin señal audible, el HUD cambia a borde ámbar con aviso *"No se detecta voz · revisa el micrófono"* (expandiéndose incluso en modo compacto). Incluye micro-tonos armónicos sintetizados en memoria (cero archivos `.wav` en disco) y pulso háptico sutil en trackpad (macOS).
+- **Espaciado inteligente al cursor:** inspecciona el carácter previo al cursor (`AXSelectedTextRange` en macOS / `UI Automation` en Windows) para evitar palabras pegadas (`TRANSCRIBE` + `Esto` → `TRANSCRIBE Esto`) y restaura tu portapapeles original tras pegar (con tope de seguridad de 4 MB y defensa UIPI en ventanas de Administrador en Windows).
+- **Context Biasing automático (sin reentrenar):** combina tu diccionario personal (*Dockito, MandaLemon, My-Voice, Rust, Swift…*) con el título de la ventana activa y hasta 500 caracteres previos al cursor — omitiendo siempre campos de contraseña (`AXSecureTextField` / `CurrentIsPassword`).
+- **Protección contra modo Bluetooth HFP y sesiones largas:** prefiere el micrófono integrado/cableado sobre auriculares Bluetooth Hands-Free, aplica filtro pasa-altos de 80 Hz sin *audio ducking*, fusiona chunks (*coalescing*) sin trabas en el hilo UI, rota sesiones en pausas naturales (135 s–185 s) y libera la RAM tras 5 min de inactividad.
 
 ---
 
-## Windows y ecosistema Dockito (`MyVoiceWindows/`)
+## Usar el motor en tus propias apps
 
-Además de macOS, el repositorio incluye el crate en **Rust puro (`edition = "2024"`)** [`myvoice-win`](MyVoiceWindows/), diseñado específicamente para integrarse con cero fricción en [**Dockito**](https://github.com/jcv47/dockito) (`windows = "0.62"`, dibujo por software BGRA + vidrio WinRT `Composition`) o en una app standalone de Windows:
+### 1. En macOS con Swift 6 (`TinyASRSwift`)
 
-- **Peso mínimo:** suma solo **~0.6 MB** al `.exe` con `lto = true` y `strip = true` (los modelos de 35 MB se descargan bajo demanda en `%LOCALAPPDATA%\TinyASR\models`, manteniendo **0 MB de RAM en reposo**).
-- **Backend Win32 completo (`#[cfg(windows)]`):** captura WASAPI (evitando Bluetooth HFP), hook global `WH_KEYBOARD_LL` (`Ctrl+Ctrl`, `Alt+Alt`, `Alt Der ×2`, Push-to-Talk), contexto de ventana vía UI Automation (sin contraseñas), `SendInput Ctrl+V` con defensa UIPI y micro-sonidos WAV en memoria vía `PlaySoundW`.
-- **Renderizador BGRA listo para Dockito:** `hud_draw.rs` pinta las 6 barras duales directamente sobre el buffer BGRA (`&mut [u32]`) de Dockito sin crates de UI extra.
-- **Guía de integración paso a paso:** ver [`MyVoiceWindows/DOCKITO_INTEGRATION.md`](MyVoiceWindows/DOCKITO_INTEGRATION.md).
-
----
-
-## Usar `TinyASRSwift` en tus propias apps
-
-`TinyASRSwift` se distribuye como paquete **Swift 6** con `CTinyASR.xcframework` y **cero `unsafeFlags`**, listo para agregarse como dependencia local o remota en cualquier app macOS (ya impulsa la transcripción offline por CLI, MCP y UI de [MandaLemon](https://github.com/luisrodriguez-rgb/MandaLemon)).
-
-### 1. Transcribir un archivo (`.m4a`, `.mp3`, `.opus`, `.mp4`) a texto o `.srt` con autodetección de idioma
+`TinyASRSwift` se integra con **cero `unsafeFlags`** en cualquier proyecto Swift (ya impulsa la transcripción offline por CLI, MCP y UI de [MandaLemon](https://github.com/luisrodriguez-rgb/MandaLemon)):
 
 ```swift
 import Foundation
@@ -168,34 +192,28 @@ print(result.text)
 let subtitlesSRT = result.formatted(as: .srt)
 ```
 
-### 2. Streaming en vivo con Context Biasing
+### 2. En Windows con Rust (`myvoice-win`)
 
-```swift
-import TinyASRSwift
+Pensado para conectarse con cero fricción a un bucle Win32 existente como el de [Dockito](https://github.com/jcv47/dockito) (ver adaptador completo en [`MyVoiceWindows/DOCKITO_INTEGRATION.md`](MyVoiceWindows/DOCKITO_INTEGRATION.md)):
 
-let pack = try TinyASRModelStore.shared.resolvePack(named: "en-es-it-pt")
-let model = try TinyASRModel(pack: pack)
+```rust
+use myvoice_win::{ModelStore, VoiceConfig, VoiceEngine, apply_leading_space};
+use std::sync::Arc;
 
-let context = TinyASRContext(phrases: ["My-Voice", "TinyASRSwift", "MandaLemon", "Swift 6"])
-let session = try TinyASRSession(
-    model: model,
-    language: "es",
-    options: .init(beam: 4, context: context)
-)
+let engine = VoiceEngine::start(
+    ModelStore::shared(),
+    Arc::new(|snap| {
+        // Despertar tu bucle Win32 (PostMessageW) y pintar snap.audio_level con hud_draw.rs
+        let _ = (snap.phase, snap.live_text, snap.is_microphone_silent);
+    }),
+    Arc::new(|res| {
+        let ready = apply_leading_space(&res.text, Some('.'));
+        println!("Texto listo para insertar: {ready}");
+    }),
+    None,
+);
 
-// Envía bloques PCM Float32 mono a 16 kHz desde tu tap de micrófono
-for event in session.push(pcm16kChunk) {
-    switch event {
-    case .partial(let words):
-        print("En vivo:", TinyASRFormatter.joinWords(words))
-    case .final(let words):
-        print("Confirmado:", TinyASRFormatter.joinWords(words))
-    case .partialCleared:
-        break
-    }
-}
-
-let trailingEvents = session.finish()
+engine.begin_session(VoiceConfig::default(), None);
 ```
 
 ---
@@ -203,12 +221,12 @@ let trailingEvents = session.finish()
 ## Arquitectura
 
 <div align="center">
-  <img src="docs/assets/architecture.svg" alt="Arquitectura del monorepo My-Voice: libtinyasr.a, CTinyASRBridge, TinyASRSwift, MyVoice.app e integraciones" width="980" />
+  <img src="docs/assets/architecture.svg" alt="Arquitectura multiplataforma de My-Voice: motor Rust tinyasr compartido entre macOS (Swift 6) y Windows (Rust / Dockito)" width="980" />
 </div>
 
 ```text
 My-Voice/
-├── TinyASRSwift/               # Paquete Swift 6 reutilizable para Apple Silicon (cero unsafeFlags)
+├── TinyASRSwift/               # Paquete Swift 6 para macOS Apple Silicon (cero unsafeFlags)
 │   ├── Sources/CTinyASRBridge/ # Puente C11 hacia Apple GCD P-cores y reloj monotónico
 │   ├── Sources/TinyASRSwift/   # ModelStore, Model, Session, FileTranscriber, LanguageDetector, Formatter
 │   ├── Tests/                  # 5 pruebas Swift Testing
@@ -219,8 +237,9 @@ My-Voice/
 │   ├── Resources/AppIcon.icns  # Ícono nativo macOS (titanio anodizado + LED bermellón)
 │   ├── Tests/                  # 7 pruebas Swift Testing
 │   └── scripts/                # bundle_app.sh, run_tests.sh
-├── MyVoiceWindows/             # Crate Rust puro (`myvoice-win`, edition 2024) listo para Windows / Dockito
-│   ├── src/                    # config, dsp, text, models, hud_draw (BGRA), engine + backend Win32 (`src/win/*`)
+├── MyVoiceWindows/             # Crate Rust puro (`myvoice-win`, edition 2024 + windows 0.62) para Windows / Dockito
+│   ├── src/                    # config (KV), dsp, text, models, hud_draw (BGRA), engine + backend Win32 (`src/win/*`)
+│   ├── scripts/                # fetch_tinyasr_src.sh (sparse checkout ~1.4 MB de tinyasr)
 │   └── DOCKITO_INTEGRATION.md  # Guía paso a paso + adaptador `src/dock/voice.rs` para jcv47/dockito
 └── docs/assets/                # Logo, banner hero, gráfico de benchmarks y diagrama de arquitectura
 ```
@@ -229,17 +248,18 @@ My-Voice/
 
 ## Pruebas automatizadas
 
-El repositorio incluye **18 pruebas automatizadas** (12 en Swift 6 con `-warnings-as-errors` + 6 en Rust):
+El repositorio incluye **18 pruebas automatizadas** (12 en Swift 6 con `-warnings-as-errors` + 6 en Rust + verificación cruzada `x86_64-pc-windows-msvc`):
 
 ```bash
 # 5 pruebas en TinyASRSwift (modelos, sesiones, formateo SRT/timestamps, decodificación, detección)
 ./TinyASRSwift/scripts/run_tests.sh
 
-# 7 pruebas en MyVoice (espaciado al cursor, Context Biasing, historial, alertas de silencio y dictado)
+# 7 pruebas en MyVoice macOS (espaciado, Context Biasing, historial, alerta de silencio y dictado)
 ./MyVoice/scripts/run_tests.sh
 
-# 6 pruebas en MyVoiceWindows (config KV, DSP/resampler 16 kHz, WAV, espaciado, render BGRA y motor ASR)
+# 6 pruebas en MyVoiceWindows + chequeo estático del backend Win32 (windows 0.62)
 cargo test --manifest-path MyVoiceWindows/Cargo.toml
+cargo check --manifest-path MyVoiceWindows/Cargo.toml --target x86_64-pc-windows-msvc
 ```
 
 Si quieres ejecutar además las pruebas de integración contra tus propios audios reales (`.m4a`, `.opus`, `.mp4`), pasa las rutas mediante variables de entorno:
@@ -252,7 +272,7 @@ TINYASR_TEST_OPUS="/ruta/voz.opus" \
 
 ---
 
-## Firma local para conservar permisos entre recompilaciones
+## Firma local en macOS para conservar permisos entre recompilaciones
 
 macOS invalida el permiso de **Accesibilidad** cuando cambia la firma ad-hoc (`-`) de una app recompilada. Para no volver a autorizarla cada vez que compiles:
 
