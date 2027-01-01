@@ -76,7 +76,12 @@ cat > "$BUNDLE_DIR/Contents/Info.plist" <<'EOF'
 EOF
 
 echo "==> Signing bundle (${SIGN_IDENTITY})"
-codesign --force --deep --sign "$SIGN_IDENTITY" "$BUNDLE_DIR"
+# Hardened runtime: blocks DYLD_INSERT_LIBRARIES / foreign dylibs, so other local processes cannot
+# borrow the Microphone and Accessibility permissions granted to My-Voice.
+codesign --force --options runtime \
+    --entitlements "$ROOT_DIR/Resources/MyVoice.entitlements" \
+    --sign "$SIGN_IDENTITY" "$BUNDLE_DIR"
+codesign --verify --strict "$BUNDLE_DIR"
 
 du -sh "$BUNDLE_DIR"
 ls -lh "$BUNDLE_DIR/Contents/MacOS/${APP_NAME}"
