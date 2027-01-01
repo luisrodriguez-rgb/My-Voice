@@ -46,6 +46,14 @@ git clone https://github.com/luisrodriguez-rgb/My-Voice.git && cd My-Voice
 
 > **Primer uso en macOS:** abre el ícono de micrófono en la barra de menú → **Preferencias y Diccionario… → Permisos** y habilita **Micrófono** y **Accesibilidad** (para pegar directo donde esté tu cursor). Pulsa **`⌘ + ⌘`** en cualquier app, habla y vuelve a pulsar **`⌘ + ⌘`**.
 
+#### Crear un instalador
+
+```bash
+./MyVoice/scripts/package_dmg.sh
+```
+
+Genera `MyVoice/build/My-Voice-<versión>-arm64.dmg` (~41 MB) con los modelos dentro: quien lo instala no compila nada ni necesita internet. Sin un certificado *Developer ID* y la notarización de Apple, macOS bloquea la primera apertura en otros Mac y hay que autorizarla en **Ajustes del Sistema → Privacidad y seguridad**.
+
 ### Windows 10/11 (crate Rust `myvoice-win` · experimental)
 
 > **Estado:** es una librería, no una app: no incluye ejecutable, ventana ni instalador. El código compila para `x86_64-pc-windows-msvc`, pero todavía no se ha validado en un equipo Windows real. La descarga de modelos la implementa quien integra el crate.
@@ -136,7 +144,7 @@ Medidos localmente sobre **audios reales de WhatsApp** y un **video MP4 de una c
 | **Peso del modelo** | **35 MB (INT4)** | Nube | 500 MB – 3 GB | Integrado |
 | **Tamaño del binario** | **2.5 MB Mac / +0.6 MB Win** | ~150+ MB | ~100–300 MB | Integrado |
 | **Transcripción en vivo** | **Streaming en tiempo real** | Sí (con latencia de red) | Batch al soltar (en la mayoría) | Sí (se corta en audios largos) |
-| **Audios largos (`1 h+`, `.opus`)** | **Sí, desde el SDK · 65.7× RT** | No aplica / límites | Sí (más pesado en RAM/GPU) | Falla en `.opus` y corta > 1 min |
+| **Audios largos (`1 h+`, `.opus`)** | **Sí · 65.7× RT** | No aplica / límites | Sí (más pesado en RAM/GPU) | Falla en `.opus` y corta > 1 min |
 | **Context Biasing (pantalla + diccionario)** | **Sí (AX / UIA + 500 chars)** | Sí (nube) | Limitado / prompts | No |
 | **Anti-Bluetooth HFP (AirPods)** | **Sí** | No | Variable | No |
 
@@ -160,6 +168,7 @@ Medidos localmente sobre **audios reales de WhatsApp** y un **video MP4 de una c
 - **Alerta de micrófono mudo + micro-sonidos propios + háptica:** si pasan `> 3.2 s` sin señal audible, o el micrófono se desconecta a mitad del dictado, el HUD cambia a borde ámbar con aviso *"No se detecta voz · revisa el micrófono"* (expandiéndose incluso en modo compacto). Incluye micro-tonos armónicos sintetizados en memoria (cero archivos `.wav` en disco) y pulso háptico sutil en trackpad (macOS).
 - **Espaciado inteligente al cursor:** inspecciona el carácter previo al cursor (`AXSelectedTextRange` en macOS / `UI Automation` en Windows) para evitar palabras pegadas (`TRANSCRIBE` + `Esto` → `TRANSCRIBE Esto`) y restaura tu portapapeles original tras pegar (hasta 64 MB en macOS; te avisa si no pudo).
 - **El dictado no sale de tu Mac por el portapapeles:** el texto se escribe solo para este equipo (sin Portapapeles Universal / Handoff) y, mientras se pega, lleva las marcas que respetan los gestores de portapapeles para no guardarlo.
+- **Transcribe archivos:** **Transcribir audio o video…** en la barra de menú abre grabaciones, videos y notas de voz de WhatsApp (`.opus`), detecta el idioma y guarda el resultado como texto, texto con tiempos o subtítulos `.srt`. WebM y MKV necesitan `ffmpeg`.
 - **Sin palabras cortadas:** el micrófono abre antes de cargar el modelo (el sonido de inicio confirma que ya escucha) y, al detener, espera el último bloque de audio antes de transcribir.
 - **Context Biasing automático (sin reentrenar):** combina tu diccionario personal (*Dockito, MandaLemon, My-Voice, Rust, Swift…*) con el título de la ventana activa y hasta 500 caracteres previos al cursor — omitiendo siempre campos de contraseña (`AXSecureTextField` / `CurrentIsPassword`).
 - **Protección contra modo Bluetooth HFP y sesiones largas:** prefiere el micrófono integrado/cableado sobre auriculares Bluetooth Hands-Free, aplica filtro pasa-altos de 80 Hz sin *audio ducking*, fusiona chunks (*coalescing*) sin trabas en el hilo UI, rota sesiones en pausas naturales (135 s–185 s) y libera la RAM tras 5 min de inactividad.
@@ -231,15 +240,15 @@ My-Voice/
 ├── TinyASRSwift/               # Paquete Swift 6 para macOS Apple Silicon (cero unsafeFlags)
 │   ├── Sources/CTinyASRBridge/ # Puente C11 hacia Apple GCD P-cores y reloj monotónico
 │   ├── Sources/TinyASRSwift/   # ModelStore, Model, Session, FileTranscriber, LanguageDetector, Formatter
-│   ├── Tests/                  # 5 pruebas Swift Testing
+│   ├── Tests/                  # 6 pruebas Swift Testing
 │   └── scripts/                # build_xcframework.sh, install_shared_models.sh, run_tests.sh
 ├── MyVoice/                    # App nativa macOS de barra de menú (~2.5 MB)
 │   ├── Sources/MyVoiceCore/    # AudioCaptureEngine, MicrophoneCatalog, CaretContext, DictationCoordinator, Settings
 │   ├── Sources/MyVoiceApp/     # AppDelegate, GlobalHotKeyManager, DictationHUDPanel, FeedbackEngine, PreferencesView
 │   ├── Resources/AppIcon.icns  # Ícono nativo macOS (titanio anodizado + LED bermellón)
 │   ├── Resources/MyVoice.entitlements # Permiso de micrófono para el hardened runtime
-│   ├── Tests/                  # 22 pruebas Swift Testing
-│   └── scripts/                # bundle_app.sh, run_tests.sh
+│   ├── Tests/                  # 26 pruebas Swift Testing
+│   └── scripts/                # bundle_app.sh, package_dmg.sh, run_tests.sh
 ├── MyVoiceWindows/             # Crate Rust puro (`myvoice-win`, edition 2024 + windows 0.62) para Windows / Dockito
 │   ├── src/                    # config (KV), dsp, text, models, hud_draw (BGRA), engine + backend Win32 (`src/win/*`)
 │   ├── scripts/                # fetch_tinyasr_src.sh (sparse checkout ~1.4 MB de tinyasr)
@@ -253,15 +262,15 @@ My-Voice/
 
 ## Pruebas automatizadas
 
-El repositorio incluye **34 pruebas automatizadas** (27 en Swift 6 con `-warnings-as-errors` + 7 en Rust). GitHub Actions las ejecuta en macOS y Windows en cada pull request.
+El repositorio incluye **39 pruebas automatizadas** (32 en Swift 6 con `-warnings-as-errors` + 7 en Rust). GitHub Actions las ejecuta en macOS y Windows en cada pull request.
 
 Una de ellas dicta frases en español e inglés con las voces de macOS, sin abrir el micrófono, y falla si se pierde la primera o la última palabra o si se equivoca en más del 15 %. Las que usan el modelo requieren tenerlo instalado, y 2 solo comprueban algo si les pasas tus propios audios:
 
 ```bash
-# 5 pruebas en TinyASRSwift (modelos, sesiones, formateo SRT/timestamps, decodificación, detección)
+# 6 pruebas en TinyASRSwift (modelos, sesiones, formateo SRT/timestamps, decodificación, detección)
 ./TinyASRSwift/scripts/run_tests.sh
 
-# 22 pruebas en MyVoice macOS (reconocimiento con voz, audio sin cortes, portapapeles, micrófono mudo o desconectado, espaciado, historial y dictado)
+# 26 pruebas en MyVoice macOS (reconocimiento con voz, transcripción de archivos, audio sin cortes, portapapeles, micrófono mudo o desconectado, espaciado, historial y dictado)
 ./MyVoice/scripts/run_tests.sh
 
 # 7 pruebas en MyVoiceWindows + chequeo estático del backend Win32 (windows 0.62)
