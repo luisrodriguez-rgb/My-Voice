@@ -84,7 +84,11 @@ public final class DictationCoordinator: @unchecked Sendable {
         workQueue.async { [weak self] in
             guard let self else { return }
             do {
-                _ = try self.ensureModelLoaded(for: self.settingsStore.current)
+                let settings = self.settingsStore.current
+                _ = try self.ensureModelLoaded(for: settings)
+                if !self.isListening {
+                    self.scheduleIdleUnload(after: settings.idleUnloadSeconds)
+                }
                 completion?(.success(()))
             } catch {
                 completion?(.failure(error))
@@ -273,7 +277,7 @@ public final class DictationCoordinator: @unchecked Sendable {
             self.activeSession = nil
             self.rotatedSegments.removeAll(keepingCapacity: true)
             self.emit(DictationSnapshot(phase: .idle, liveText: "", audioLevel: 0, language: self.activeSettings.language, elapsedSeconds: 0))
-            self.scheduleIdleUnload()
+            self.scheduleIdleUnload(after: self.activeSettings.idleUnloadSeconds)
             completion(finalText)
         }
     }
@@ -288,7 +292,7 @@ public final class DictationCoordinator: @unchecked Sendable {
             self.rotatedSegments.removeAll(keepingCapacity: true)
             self.clearPendingAudio()
             self.emit(DictationSnapshot(phase: .idle, liveText: "", audioLevel: 0, language: self.activeSettings.language, elapsedSeconds: 0))
-            self.scheduleIdleUnload()
+            self.scheduleIdleUnload(after: self.activeSettings.idleUnloadSeconds)
         }
     }
 
@@ -348,9 +352,8 @@ public final class DictationCoordinator: @unchecked Sendable {
         idleTimer = nil
     }
 
-    private func scheduleIdleUnload() {
+    private func scheduleIdleUnload(after timeout: Double) {
         cancelIdleUnload()
-        let timeout = activeSettings.idleUnloadSeconds
         guard timeout > 0 else { return }
         let item = DispatchWorkItem { [weak self] in
             guard let self, !self.isListening else { return }
