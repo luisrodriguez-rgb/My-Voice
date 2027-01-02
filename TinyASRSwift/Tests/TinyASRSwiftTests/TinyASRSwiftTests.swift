@@ -45,6 +45,29 @@ struct TinyASRSwiftTests {
         #expect(srt.contains("2\n00:00:01,500 --> 00:00:03,100\nSegundo párrafo. Tercera"))
     }
 
+    @Test("Models inside the app are used only when the shared ones are missing")
+    func bundledModelsFallback() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let app = root.appendingPathComponent("Test.app", isDirectory: true)
+        let bundled = app.appendingPathComponent("Contents/Resources/Models", isDirectory: true)
+        let shared = TinyASRModelStore(directory: root.appendingPathComponent("shared", isDirectory: true))
+        for directory in [bundled, shared.directory] {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
+        let bundle = try #require(Bundle(url: app))
+        func chosen() -> String { TinyASRModelStore.sharedOrBundled(shared: shared, bundle: bundle).directory.lastPathComponent }
+        func install(in directory: URL) throws {
+            for name in ["en-es-it-pt.tzf", "silero_vad.onnx"] { try Data().write(to: directory.appendingPathComponent(name)) }
+        }
+
+        #expect(chosen() == "shared") // Neither has models: errors must point to the shared folder.
+        try install(in: bundled)
+        #expect(chosen() == "Models")
+        try install(in: shared.directory)
+        #expect(chosen() == "shared")
+    }
+
     @Test("Model loads from disk with Apple GCD and rejects invalid language arguments")
     func modelLoadingAndValidation() throws {
         let store = TinyASRModelStore(directory: devModelsDir)

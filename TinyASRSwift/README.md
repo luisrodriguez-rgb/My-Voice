@@ -4,7 +4,7 @@ Paquete **Swift 6** (macOS 13+, Apple Silicon) que envuelve la librería nativa 
 
 Diseñado como motor compartido para cualquier app macOS:
 1. **Dictado en vivo (`TinyASRSession`):** streaming con *Context Biasing* (diccionario personal + contexto de pantalla).
-2. **Transcripción de archivos (`TinyASRFileTranscriber`):** inferencia con ventana deslizante (probado con clases de 73 min / 354.6 MB a 65.7× RT; el audio decodificado se carga completo en RAM, ~230 MB por hora), autodetección de idioma (`TinyASRLanguageDetector`), compensación automática de silencio inicial, decodificación nativa `AVAudioFile` + fallback `ffmpeg` para `.opus`/`.ogg`/`.mp4`, y exportación a texto plano, timestamps `[mm:ss]` y `.srt`.
+2. **Transcripción de archivos (`TinyASRFileTranscriber`):** inferencia con ventana deslizante (probado con clases de 73 min / 354.6 MB a 65.7× RT; el audio decodificado se carga completo en RAM, ~230 MB por hora), autodetección de idioma (`TinyASRLanguageDetector`), compensación automática de silencio inicial, decodificación nativa `AVAudioFile` (incluye `.mp4` y, en macOS recientes, `.opus`/`.ogg`) con `ffmpeg` como alternativa para WebM y MKV, y exportación a texto plano, timestamps `[mm:ss]` y `.srt`.
 
 ## Estructura
 

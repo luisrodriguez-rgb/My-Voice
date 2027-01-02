@@ -8,13 +8,19 @@ import MyVoiceCore
 /// - The immediate character before the caret (for smart leading space before pasting)
 @MainActor
 enum CaretContextReader {
-    static func captureFrontmostContext(maxChars: Int = 500) -> LiveCaretContext {
+    /// With `readsWindowText` off (the user disabled automatic context), the window title and the previous text
+    /// are never read: only the last characters before the caret, needed to decide on a leading space.
+    static func captureFrontmostContext(readsWindowText: Bool, maxChars: Int = 500) -> LiveCaretContext {
         guard AXIsProcessTrusted(),
               let frontApp = NSWorkspace.shared.frontmostApplication else {
             return LiveCaretContext()
         }
         let pid = frontApp.processIdentifier
         guard pid > 0, pid != getpid() else { return LiveCaretContext() }
+
+        guard readsWindowText else {
+            return LiveCaretContext(charBeforeCaret: charBeforeCaretInFrontmostApp())
+        }
 
         let windowTitle = focusedWindowTitle(pid: pid)
         let rawBefore = rawTextBeforeCaret(pid: pid, maxChars: maxChars)

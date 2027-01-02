@@ -229,30 +229,16 @@ public final class TinyASRFileTranscriber {
 }
 
 /// Decodes audio files into 16 kHz mono Float32 PCM using CoreAudio (`AVAudioFile`) when possible,
-/// falling back to `ffmpeg` for containers macOS doesn't read natively (such as WhatsApp `.opus` / `.ogg`).
+/// falling back to `ffmpeg` for what this macOS version cannot read (WebM, MKV, or `.opus` / `.ogg` on older ones).
 public enum TinyASRAudioDecoder {
-    private static let ffmpegPreferredExtensions: Set<String> = [
-        "opus", "ogg", "oga", "webm", "mkv", "avi", "mpeg", "mpg"
-    ]
-
     public static func decodeToPCM16k(url: URL, ffmpegURL: URL? = nil) throws -> [Float] {
-        let ext = url.pathExtension.lowercased()
-        if !ffmpegPreferredExtensions.contains(ext) {
-            if let native = try? decodeWithAVAudioFile(url: url), !native.isEmpty {
-                return native
-            }
-        }
-
-        if let ffmpeg = ffmpegURL ?? resolveSystemFFmpeg() {
-            return try decodeWithFFmpeg(url: url, ffmpegURL: ffmpeg)
-        }
-
-        // Last attempt with AVAudioFile even for unknown extensions
         if let native = try? decodeWithAVAudioFile(url: url), !native.isEmpty {
             return native
         }
-
-        throw TinyASRError.audioDecodeFailed("Unsupported format '.\(ext)' without ffmpeg available")
+        guard let ffmpeg = ffmpegURL ?? resolveSystemFFmpeg() else {
+            throw TinyASRError.audioDecodeFailed("Unsupported format '.\(url.pathExtension.lowercased())' without ffmpeg available")
+        }
+        return try decodeWithFFmpeg(url: url, ffmpegURL: ffmpeg)
     }
 
     public static func decodeWithAVAudioFile(url: URL) throws -> [Float] {
@@ -289,6 +275,7 @@ public enum TinyASRAudioDecoder {
             let inBuffer: AVAudioPCMBuffer
             let inputCapacity: AVAudioFrameCount
             var reachedEOF = false
+            var readError: Error?
 
             init(file: AVAudioFile, inBuffer: AVAudioPCMBuffer, inputCapacity: AVAudioFrameCount) {
                 self.file = file
@@ -317,14 +304,16 @@ public enum TinyASRAudioDecoder {
                     outStatus.pointee = .haveData
                     return convState.inBuffer
                 } catch {
+                    // Reading exactly at the end also throws; anything earlier means a damaged file.
+                    if convState.file.framePosition < convState.file.length { convState.readError = error }
                     convState.reachedEOF = true
                     outStatus.pointee = .endOfStream
                     return nil
                 }
             }
 
-            if let convError {
-                throw TinyASRError.audioDecodeFailed(convError.localizedDescription)
+            if let failure = convState.readError ?? convError {
+                throw TinyASRError.audioDecodeFailed(failure.localizedDescription)
             }
 
             if outBuffer.frameLength > 0, let channelData = outBuffer.floatChannelData?[0] {
