@@ -762,7 +762,8 @@ struct DictationCapsuleView: View {
                     .lineLimit(1)
                     .truncationMode(.head)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .animation(.easeOut(duration: 0.12), value: displayText)
+                    // Cross-fading would draw the old and new text on top of each other: each word shifts the line.
+                    .contentTransition(.identity)
             }
 
             if phase == .listening {
