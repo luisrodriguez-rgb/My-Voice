@@ -7,7 +7,9 @@ import TinyASRSwift
 enum SpeechSynthesizer {
     struct VoiceMissing: Error { let language: String }
 
-    private static let clearVoices = ["es": ["Mónica", "Paulina"], "en": ["Samantha"]]
+    /// Only names without accents: `Process` decomposes them ("ó" becomes "o" + "´"), and macOS 26 then does not
+    /// find "Mónica" and silently speaks with another voice.
+    private static let clearVoices = ["es": "Paulina", "en": "Samantha"]
 
     static let allLanguagesAvailable = clearVoices.keys.allSatisfy { voice(for: $0) != nil }
 
@@ -20,11 +22,11 @@ enum SpeechSynthesizer {
     }
 
     private static func voice(for language: String) -> String? {
-        // Depending on the system language, a line starts with "Mónica   es_ES" or "Mónica (Español (España)) es_ES".
+        // Depending on the system language, a line starts with "Paulina   es_MX" or "Paulina (Español (México)) es_MX".
         // Only known clear voices count: the list also has novelty ones that no recognizer understands.
         let installed = ((try? say(["-v", "?"])) ?? "").split(separator: "\n")
-        return clearVoices[language]?.first { voice in
-            installed.contains { $0.hasPrefix("\(voice) ") && $0.contains(" \(language)_") }
+        return clearVoices[language].flatMap { voice in
+            installed.contains { $0.hasPrefix("\(voice) ") && $0.contains(" \(language)_") } ? voice : nil
         }
     }
 

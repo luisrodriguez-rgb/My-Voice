@@ -100,6 +100,11 @@ ls -lh "$BUNDLE_DIR/Contents/MacOS/${APP_NAME}"
 if [[ "$INSTALL_MODE" == "--install" ]]; then
     echo "==> Installing to /Applications/${APP_NAME}.app"
     pkill -x "$APP_NAME" 2>/dev/null || true
+    # Espera a que se cierre: abrir la app mientras la anterior termina falla con el error -600.
+    for _ in {1..50}; do
+        pgrep -x "$APP_NAME" >/dev/null || break
+        sleep 0.1
+    done
     rm -rf "/Applications/${APP_NAME}.app"
     cp -R "$BUNDLE_DIR" "/Applications/${APP_NAME}.app"
     echo "Installed: /Applications/${APP_NAME}.app"

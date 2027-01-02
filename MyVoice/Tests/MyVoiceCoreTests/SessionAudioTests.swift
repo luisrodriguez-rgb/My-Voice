@@ -41,29 +41,26 @@ struct SessionAudioTests {
     }
 
     @Test("A microphone that delivers nothing at all triggers the silence alert")
-    func missingMicrophoneAlerts() async throws {
+    func missingMicrophoneAlerts() async {
         let (coordinator, snapshots) = makeTestCoordinator()
         coordinator.beginSession { _ in }
-        try await Task.sleep(for: .seconds(4.5))
-        #expect(snapshots.values.contains { $0.isMicrophoneSilent })
+        #expect(await snapshots.wait { $0.contains { $0.isMicrophoneSilent } })
         _ = await finishSession(coordinator)
     }
 
     @Test("A microphone unplugged mid-dictation triggers the alert, and it clears when audio returns")
-    func unpluggedMicrophoneAlerts() async throws {
+    func unpluggedMicrophoneAlerts() async {
         let (coordinator, snapshots) = makeTestCoordinator()
         let voice = [Float](repeating: 0.08, count: 3_200)
         coordinator.beginSession { _ in }
         coordinator.feedAudio(voice, level: 0.5)
-        try await Task.sleep(for: .seconds(1))
-        #expect(!snapshots.values.contains { $0.isMicrophoneSilent })
+        #expect(await snapshots.wait { $0.contains { $0.phase == .listening && $0.audioLevel > 0 } })
+        #expect(snapshots.values.last?.isMicrophoneSilent == false)
 
-        try await Task.sleep(for: .seconds(2.5))
-        #expect(snapshots.values.last?.isMicrophoneSilent == true)
+        #expect(await snapshots.wait { $0.last?.isMicrophoneSilent == true })
 
         coordinator.feedAudio(voice, level: 0.5)
-        try await Task.sleep(for: .seconds(0.4))
-        #expect(snapshots.values.last?.isMicrophoneSilent == false)
+        #expect(await snapshots.wait { $0.last?.isMicrophoneSilent == false })
         _ = await finishSession(coordinator)
     }
 }

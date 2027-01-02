@@ -1,157 +1,81 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 540" width="980" height="540" role="img" aria-label="Benchmark real en Apple M5: My-Voice TinyASRSwift vs Apple SFSpeechRecognizer y prueba de estrés de 73 minutos">
-  <defs>
-    <style>
-      .led-pulse {
-        animation: ledPulse 2.4s ease-in-out infinite;
-      }
-      .bar-glow {
-        animation: barPulse 3.2s ease-in-out infinite;
-      }
-      .stress-border {
-        animation: borderBreath 3.6s ease-in-out infinite;
-      }
-      @keyframes ledPulse {
-        0%, 100% { opacity: 1; }
-        50% { opacity: 0.35; }
-      }
-      @keyframes barPulse {
-        0%, 100% { opacity: 1; }
-        50% { opacity: 0.84; }
-      }
-      @keyframes borderBreath {
-        0%, 100% { stroke-opacity: 0.55; }
-        50% { stroke-opacity: 0.92; }
-      }
-      @media (prefers-reduced-motion: reduce) {
-        .led-pulse, .bar-glow, .stress-border { animation: none; }
-      }
-    </style>
-
-    <linearGradient id="bgChart" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#141518"/>
-      <stop offset="100%" stop-color="#0E0F11"/>
-    </linearGradient>
-
-    <linearGradient id="vermilionBar" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#E84A27"/>
-      <stop offset="100%" stop-color="#F57356"/>
-    </linearGradient>
-
-    <linearGradient id="cardSurface" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#1D1E22"/>
-      <stop offset="100%" stop-color="#17181B"/>
-    </linearGradient>
-  </defs>
-
-  <!-- Chassis -->
-  <rect width="980" height="540" rx="16" fill="url(#bgChart)" stroke="#2A2C31" stroke-width="1.2"/>
-
-  <!-- Header -->
-  <g font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue', sans-serif">
-    <circle cx="44" cy="36" r="4.5" fill="#E84A27" class="led-pulse"/>
-    <text x="58" y="40" font-size="11" font-weight="700" letter-spacing="0.9" font-family="'SF Mono', ui-monospace, monospace" fill="#E84A27">BENCHMARK REAL · APPLE M5 · 4 P-CORES</text>
-
-    <text x="34" y="68" font-size="21" font-weight="700" letter-spacing="-0.4" fill="#F4F2ED">Audios reales de WhatsApp vs. Apple SFSpeechRecognizer</text>
-    <text x="34" y="88" font-size="12" fill="#8E9098">Tiempo total en segundos (menor es mejor) · incluye decodificación FFmpeg en .opus y .ogg</text>
-
-    <!-- Legend -->
-    <g font-size="11.5">
-      <rect x="678" y="31" width="11" height="11" rx="2.5" fill="#E84A27"/>
-      <text x="696" y="41" fill="#F4F2ED" font-weight="600">My-Voice / TinyASRSwift (INT4)</text>
-      <rect x="678" y="51" width="11" height="11" rx="2.5" fill="#4C505B"/>
-      <text x="696" y="61" fill="#9A9CA3">Apple SFSpeechRecognizer</text>
-    </g>
-  </g>
-
-  <line x1="34" y1="104" x2="946" y2="104" stroke="#24262B"/>
-
-  <!-- Subtle vertical gridlines (0s to 15s -> x0=238, 43px/s) -->
-  <g stroke="#222429" stroke-dasharray="2,4">
-    <line x1="238" y1="114" x2="238" y2="342"/>
-    <line x1="453" y1="114" x2="453" y2="342"/>
-    <line x1="668" y1="114" x2="668" y2="342"/>
-    <line x1="883" y1="114" x2="883" y2="342"/>
-  </g>
-  <g font-family="'SF Mono', ui-monospace, monospace" font-size="10" fill="#6F727A" text-anchor="middle">
-    <text x="238" y="357">0.0s</text>
-    <text x="453" y="357">5.0s</text>
-    <text x="668" y="357">10.0s</text>
-    <text x="883" y="357">15.0s</text>
-  </g>
-
-  <!-- 5 Real WhatsApp Audio Rows -->
-  <g font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, sans-serif">
-    <!-- Row 1 -->
-    <text x="34" y="136" font-size="12.5" font-weight="600" fill="#F4F2ED">Nota .m4a (16.7 s)</text>
-    <text x="34" y="152" font-size="10" font-family="'SF Mono', ui-monospace, monospace" fill="#C8B89D">113.0× realtime · AAC</text>
-    <rect x="238" y="122" width="10" height="13" rx="3" fill="url(#vermilionBar)" class="bar-glow"/>
-    <text x="256" y="132" font-size="11.5" font-weight="700" font-family="'SF Mono', ui-monospace, monospace" fill="#F4F2ED">0.20s <tspan fill="#E84A27">4.2× más rápido</tspan></text>
-    <rect x="238" y="139" width="36" height="11" rx="3" fill="#4C505B"/>
-    <text x="282" y="148" font-size="10.5" font-family="'SF Mono', ui-monospace, monospace" fill="#9A9CA3">0.84s</text>
-
-    <!-- Row 2 -->
-    <text x="34" y="182" font-size="12.5" font-weight="600" fill="#F4F2ED">Audio .mp3 (25.6 s)</text>
-    <text x="34" y="198" font-size="10" font-family="'SF Mono', ui-monospace, monospace" fill="#C8B89D">80.5× realtime · MP3</text>
-    <rect x="238" y="168" width="17" height="13" rx="3" fill="url(#vermilionBar)" class="bar-glow"/>
-    <text x="263" y="178" font-size="11.5" font-weight="700" font-family="'SF Mono', ui-monospace, monospace" fill="#F4F2ED">0.38s <tspan fill="#E84A27">2.2× más rápido</tspan> <tspan fill="#9A9CA3" font-weight="400">· completo con ¿...?</tspan></text>
-    <rect x="238" y="185" width="36" height="11" rx="3" fill="#4C505B"/>
-    <text x="282" y="194" font-size="10.5" font-family="'SF Mono', ui-monospace, monospace" fill="#9A9CA3">0.84s · perdió primeros 9 s</text>
-
-    <!-- Row 3 -->
-    <text x="34" y="228" font-size="12.5" font-weight="600" fill="#F4F2ED">Voz .opus (26.5 s)</text>
-    <text x="34" y="244" font-size="10" font-family="'SF Mono', ui-monospace, monospace" fill="#C8B89D">81.2× realtime · Opus</text>
-    <rect x="238" y="214" width="18" height="13" rx="3" fill="url(#vermilionBar)" class="bar-glow"/>
-    <text x="264" y="224" font-size="11.5" font-weight="700" font-family="'SF Mono', ui-monospace, monospace" fill="#F4F2ED">0.41s <tspan fill="#E84A27">7.1× más rápido</tspan> <tspan fill="#9A9CA3" font-weight="400">· 297 chars íntegros</tspan></text>
-    <rect x="238" y="231" width="125" height="11" rx="3" fill="#4C505B"/>
-    <text x="371" y="240" font-size="10.5" font-family="'SF Mono', ui-monospace, monospace" fill="#9A9CA3">2.90s · cortó inicio (81 chars)</text>
-
-    <!-- Row 4 -->
-    <text x="34" y="274" font-size="12.5" font-weight="600" fill="#F4F2ED">PTT .ogg (42.9 s)</text>
-    <text x="34" y="290" font-size="10" font-family="'SF Mono', ui-monospace, monospace" fill="#C8B89D">86.8× realtime · Opus</text>
-    <rect x="238" y="260" width="26" height="13" rx="3" fill="url(#vermilionBar)" class="bar-glow"/>
-    <text x="272" y="270" font-size="11.5" font-weight="700" font-family="'SF Mono', ui-monospace, monospace" fill="#F4F2ED">0.60s <tspan fill="#E84A27">3.1× más rápido</tspan> <tspan fill="#9A9CA3" font-weight="400">· 638 chars + párrafos</tspan></text>
-    <rect x="238" y="277" width="80" height="11" rx="3" fill="#4C505B"/>
-    <text x="326" y="286" font-size="10.5" font-family="'SF Mono', ui-monospace, monospace" fill="#9A9CA3">1.85s · perdió 1.ª mitad</text>
-
-    <!-- Row 5 -->
-    <text x="34" y="320" font-size="12.5" font-weight="600" fill="#F4F2ED">Audio largo (3m 28s)</text>
-    <text x="34" y="336" font-size="10" font-family="'SF Mono', ui-monospace, monospace" fill="#C8B89D">63.2× realtime · Opus</text>
-    <rect x="238" y="306" width="158" height="13" rx="3" fill="url(#vermilionBar)" class="bar-glow"/>
-    <text x="404" y="316" font-size="11.5" font-weight="700" font-family="'SF Mono', ui-monospace, monospace" fill="#F4F2ED">3.68s <tspan fill="#E84A27">4.0× más rápido</tspan> <tspan fill="#9A9CA3" font-weight="400">· 2,784 chars</tspan></text>
-    <rect x="238" y="323" width="631" height="11" rx="3" fill="#4C505B"/>
-    <text x="877" y="332" font-size="10.5" font-family="'SF Mono', ui-monospace, monospace" fill="#9A9CA3">14.67s</text>
-  </g>
-
-  <!-- Stress Test Callout: 73-minute 354.6 MB Lecture Video -->
-  <g transform="translate(34, 374)" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, sans-serif">
-    <rect width="912" height="68" rx="11" fill="url(#cardSurface)" stroke="#E84A27" stroke-width="1.2" class="stress-border"/>
-    <rect x="14" y="14" width="112" height="20" rx="5" fill="#E84A27" fill-opacity="0.18"/>
-    <text x="70" y="28" text-anchor="middle" font-size="10" font-weight="700" font-family="'SF Mono', ui-monospace, monospace" fill="#E84A27">STRESS TEST</text>
-
-    <text x="138" y="28" font-size="13.5" font-weight="700" fill="#F4F2ED">Video MP4 de clase completa (354.6 MB · 1 h 13 min 03 s)</text>
-    <text x="14" y="52" font-size="11.5" font-family="'SF Mono', ui-monospace, monospace" fill="#C8B89D">11,494 palabras · 228 párrafos · 68.4 KB .txt · 479 MiB RSS pico · 0 swaps</text>
-
-    <!-- Right big telemetry readout -->
-    <text x="894" y="34" text-anchor="end" font-size="22" font-weight="800" font-family="'SF Mono', ui-monospace, monospace" fill="#E84A27">66.7s</text>
-    <text x="894" y="53" text-anchor="end" font-size="11" font-weight="600" font-family="'SF Mono', ui-monospace, monospace" fill="#F4F2ED">65.7× realtime</text>
-  </g>
-
-  <!-- Bottom 4 Hardware Spec KPI Cards -->
-  <g transform="translate(34, 456)" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, sans-serif">
-    <rect x="0" y="0" width="218" height="62" rx="10" fill="url(#cardSurface)" stroke="#2A2C31"/>
-    <text x="16" y="27" font-size="18" font-weight="700" font-family="'SF Mono', ui-monospace, monospace" fill="#F4F2ED">2.5 MB</text>
-    <text x="16" y="47" font-size="11" fill="#8E9098">macOS app · +0.6 MB en Win</text>
-
-    <rect x="232" y="0" width="218" height="62" rx="10" fill="url(#cardSurface)" stroke="#2A2C31"/>
-    <text x="248" y="27" font-size="18" font-weight="700" font-family="'SF Mono', ui-monospace, monospace" fill="#C8B89D">35 MB</text>
-    <text x="248" y="47" font-size="11" fill="#8E9098">Modelo INT4 (ES · EN · IT · PT)</text>
-
-    <rect x="464" y="0" width="218" height="62" rx="10" fill="url(#cardSurface)" stroke="#2A2C31"/>
-    <text x="480" y="27" font-size="18" font-weight="700" font-family="'SF Mono', ui-monospace, monospace" fill="#E84A27">191 ms</text>
-    <text x="480" y="47" font-size="11" fill="#8E9098">Carga en frío del modelo</text>
-
-    <rect x="696" y="0" width="216" height="62" rx="10" fill="url(#cardSurface)" stroke="#2A2C31"/>
-    <text x="712" y="27" font-size="18" font-weight="700" font-family="'SF Mono', ui-monospace, monospace" fill="#F4F2ED">100% LOCAL</text>
-    <text x="712" y="47" font-size="11" fill="#8E9098">Apache-2.0 · macOS + Win</text>
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 838" width="980" height="838" role="img" aria-labelledby="t d">
+<title id="t">Benchmarks de My-Voice en un Apple M5</title>
+<desc id="d">Cinco audios de WhatsApp: My-Voice tarda 5.3 segundos en total y Apple SFSpeechRecognizer 21.1. Un video de 73 minutos se transcribe en 66.7 segundos.</desc>
+<style>text{font-family:system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',sans-serif}.m{font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace}</style>
+<rect width="392" height="470" fill="#E84A27"/><rect x="392" width="588" height="470" fill="#F4F2ED"/>
+<text x="34" y="92" font-size="54" font-weight="900" fill="#141518" text-anchor="start" letter-spacing="-2.4" opacity=".42">notas de</text>
+<text x="34" y="144" font-size="54" font-weight="900" fill="#141518" text-anchor="start" letter-spacing="-2.4">voz</text>
+<g transform="rotate(-8 326 70)"><polygon points="378.0,70.0 366.4,77.1 374.9,87.8 361.5,90.5 365.8,103.4 352.4,101.4 352.0,115.0 340.0,108.5 335.0,121.2 326.0,111.0 317.0,121.2 312.0,108.5 300.0,115.0 299.6,101.4 286.2,103.4 290.5,90.5 277.1,87.8 285.6,77.1 274.0,70.0 285.6,62.9 277.1,52.2 290.5,49.5 286.2,36.6 299.6,38.6 300.0,25.0 312.0,31.5 317.0,18.8 326.0,29.0 335.0,18.8 340.0,31.5 352.0,25.0 352.4,38.6 365.8,36.6 361.5,49.5 374.9,52.2 366.4,62.9" fill="#fff" stroke="#141518" stroke-width="2.5" stroke-linejoin="round"/>
+<text x="326" y="68" text-anchor="middle" font-size="18" font-weight="900" fill="#141518">100%</text><text x="326" y="84" text-anchor="middle" font-size="10" font-weight="800" letter-spacing=".4" fill="#141518">LOCAL</text></g>
+<text x="34" y="190" font-size="17" font-weight="500" fill="#141518" text-anchor="start">Cinco audios reales de WhatsApp,</text>
+<text x="34" y="215" font-size="17" font-weight="500" fill="#141518" text-anchor="start">5 min 20 s de voz en total, pasados</text>
+<text x="34" y="240" font-size="17" font-weight="500" fill="#141518" text-anchor="start">a texto sin enviar nada a la nube.</text>
+<text x="34" y="284" font-size="14" font-weight="500" fill="#141518" text-anchor="start" opacity=".7">Abre</text>
+<text x="34" y="308" font-size="16" font-weight="700" fill="#141518" text-anchor="start" class="m">.opus  .ogg  .m4a  .mp3  .mp4</text>
+<rect x="34" y="334" width="324" height="100" fill="#141518"/>
+<text x="54" y="400" font-size="46" font-weight="900" fill="#fff" text-anchor="start" letter-spacing="-1.5">4.0×</text>
+<text x="176" y="378" font-size="15" font-weight="600" fill="#fff" text-anchor="start">más rápido que Apple</text>
+<text x="176" y="402" font-size="14" font-weight="400" fill="#C9C6BF" text-anchor="start">5.3 s frente a 21.1 s</text>
+<text x="428" y="50" font-size="20" font-weight="700" fill="#141518" text-anchor="start">Transcribir un audio de WhatsApp</text>
+<text x="428" y="74" font-size="14" font-weight="400" fill="#6E6C67" text-anchor="start">Segundos, menos es mejor · cada audio a su propia escala</text>
+<text x="428" y="117" font-size="15" font-weight="700" fill="#141518" text-anchor="start">Nota .m4a</text>
+<text x="428" y="134" font-size="12" font-weight="400" fill="#6E6C67" text-anchor="start" class="m">16.7 s</text>
+<rect x="556" y="102" width="72.9" height="17" fill="#E84A27"/><rect x="556" y="122" width="306" height="17" fill="#B4B2AC"/>
+<text x="944" y="116" font-size="15" font-weight="800" fill="#141518" text-anchor="end">0.20s</text>
+<text x="944" y="136" font-size="14" font-weight="400" fill="#6E6C67" text-anchor="end">0.84s</text>
+<text x="428" y="174" font-size="15" font-weight="700" fill="#141518" text-anchor="start">Audio .mp3</text>
+<text x="428" y="191" font-size="12" font-weight="400" fill="#6E6C67" text-anchor="start" class="m">25.6 s</text>
+<rect x="556" y="159" width="138.4" height="17" fill="#E84A27"/><rect x="556" y="179" width="306" height="17" fill="#B4B2AC"/>
+<text x="944" y="173" font-size="15" font-weight="800" fill="#141518" text-anchor="end">0.38s</text>
+<text x="944" y="193" font-size="14" font-weight="400" fill="#6E6C67" text-anchor="end">0.84s</text>
+<text x="428" y="231" font-size="15" font-weight="700" fill="#141518" text-anchor="start">Voz .opus</text>
+<text x="428" y="248" font-size="12" font-weight="400" fill="#6E6C67" text-anchor="start" class="m">26.5 s</text>
+<rect x="556" y="216" width="43.3" height="17" fill="#E84A27"/><rect x="556" y="236" width="306" height="17" fill="#B4B2AC"/>
+<text x="944" y="230" font-size="15" font-weight="800" fill="#141518" text-anchor="end">0.41s</text>
+<text x="944" y="250" font-size="14" font-weight="400" fill="#6E6C67" text-anchor="end">2.90s</text>
+<text x="428" y="288" font-size="15" font-weight="700" fill="#141518" text-anchor="start">Voz .ogg</text>
+<text x="428" y="305" font-size="12" font-weight="400" fill="#6E6C67" text-anchor="start" class="m">42.9 s</text>
+<rect x="556" y="273" width="99.2" height="17" fill="#E84A27"/><rect x="556" y="293" width="306" height="17" fill="#B4B2AC"/>
+<text x="944" y="287" font-size="15" font-weight="800" fill="#141518" text-anchor="end">0.60s</text>
+<text x="944" y="307" font-size="14" font-weight="400" fill="#6E6C67" text-anchor="end">1.85s</text>
+<text x="428" y="345" font-size="15" font-weight="700" fill="#141518" text-anchor="start">Audio largo</text>
+<text x="428" y="362" font-size="12" font-weight="400" fill="#6E6C67" text-anchor="start" class="m">3 min 28 s</text>
+<rect x="556" y="330" width="76.8" height="17" fill="#E84A27"/><rect x="556" y="350" width="306" height="17" fill="#B4B2AC"/>
+<text x="944" y="344" font-size="15" font-weight="800" fill="#141518" text-anchor="end">3.68s</text>
+<text x="944" y="364" font-size="14" font-weight="400" fill="#6E6C67" text-anchor="end">14.67s</text>
+<rect x="428" y="396" width="12" height="12" fill="#E84A27"/>
+<text x="447" y="407" font-size="13" font-weight="700" fill="#141518" text-anchor="start">My-Voice</text>
+<rect x="526" y="396" width="12" height="12" fill="#B4B2AC"/>
+<text x="545" y="407" font-size="13" font-weight="400" fill="#6E6C67" text-anchor="start">Apple SFSpeechRecognizer, en el dispositivo</text>
+<text x="428" y="431" font-size="12.5" font-weight="400" fill="#6E6C67" text-anchor="start">Apple M5, 4 núcleos. Incluye leer el archivo. En 4 de los 5 audios, Apple</text>
+<text x="428" y="448" font-size="12.5" font-weight="400" fill="#6E6C67" text-anchor="start">perdió una parte del texto; My-Voice los transcribió completos.</text>
+<g transform="translate(0 488)"><rect width="392" height="350" fill="#F3A636"/><rect x="392" width="588" height="350" fill="#F4F2ED"/>
+<text x="34" y="92" font-size="54" font-weight="900" fill="#141518" text-anchor="start" letter-spacing="-2.4" opacity=".42">una clase</text>
+<text x="34" y="144" font-size="54" font-weight="900" fill="#141518" text-anchor="start" letter-spacing="-2.4">entera</text>
+<g transform="rotate(8 326 70)"><polygon points="378.0,70.0 366.4,77.1 374.9,87.8 361.5,90.5 365.8,103.4 352.4,101.4 352.0,115.0 340.0,108.5 335.0,121.2 326.0,111.0 317.0,121.2 312.0,108.5 300.0,115.0 299.6,101.4 286.2,103.4 290.5,90.5 277.1,87.8 285.6,77.1 274.0,70.0 285.6,62.9 277.1,52.2 290.5,49.5 286.2,36.6 299.6,38.6 300.0,25.0 312.0,31.5 317.0,18.8 326.0,29.0 335.0,18.8 340.0,31.5 352.0,25.0 352.4,38.6 365.8,36.6 361.5,49.5 374.9,52.2 366.4,62.9" fill="#fff" stroke="#141518" stroke-width="2.5" stroke-linejoin="round"/>
+<text x="326" y="68" text-anchor="middle" font-size="18" font-weight="900" fill="#141518">65.7×</text><text x="326" y="84" text-anchor="middle" font-size="8.5" font-weight="800" fill="#141518">TIEMPO REAL</text></g>
+<text x="34" y="190" font-size="17" font-weight="500" fill="#141518" text-anchor="start">Un video de la universidad, de 73</text>
+<text x="34" y="215" font-size="17" font-weight="500" fill="#141518" text-anchor="start">minutos y 354.6 MB, convertido en</text>
+<text x="34" y="240" font-size="17" font-weight="500" fill="#141518" text-anchor="start">texto con párrafos.</text>
+<rect x="34" y="262" width="324" height="56" fill="#141518"/>
+<text x="54" y="297" font-size="20" font-weight="800" fill="#fff" text-anchor="start" class="m">11,494</text>
+<text x="146" y="297" font-size="14" font-weight="400" fill="#C9C6BF" text-anchor="start">palabras · 228 párrafos</text>
+<text x="428" y="50" font-size="20" font-weight="700" fill="#141518" text-anchor="start">Transcribir un video MP4 de 73 minutos</text>
+<text x="428" y="74" font-size="14" font-weight="400" fill="#6E6C67" text-anchor="start">Minutos, menos es mejor</text>
+<text x="428" y="119" font-size="15" font-weight="700" fill="#141518" text-anchor="start">My-Voice</text>
+<text x="428" y="136" font-size="12" font-weight="400" fill="#6E6C67" text-anchor="start">de principio a fin</text>
+<rect x="556" y="104" width="4.7" height="32" fill="#E84A27"/>
+<text x="944" y="126" font-size="15" font-weight="800" fill="#141518" text-anchor="end">1 min 7 s</text>
+<text x="428" y="177" font-size="15" font-weight="500" fill="#141518" text-anchor="start">Verlo entero</text>
+<text x="428" y="194" font-size="12" font-weight="400" fill="#6E6C67" text-anchor="start">a velocidad 1×</text>
+<rect x="556" y="162" width="306.0" height="32" fill="#B4B2AC"/>
+<text x="944" y="184" font-size="15" font-weight="400" fill="#6E6C67" text-anchor="end">73 min 3 s</text>
+<line x1="428" y1="236" x2="944" y2="236" stroke="#B4B2AC"/>
+<text x="428" y="272" font-size="20" font-weight="800" fill="#141518" text-anchor="start" class="m">479 MiB</text>
+<text x="428" y="292" font-size="13" font-weight="400" fill="#6E6C67" text-anchor="start">memoria máxima</text>
+<text x="608" y="272" font-size="20" font-weight="800" fill="#141518" text-anchor="start" class="m">68.4 KB</text>
+<text x="608" y="292" font-size="13" font-weight="400" fill="#6E6C67" text-anchor="start">de texto</text>
+<text x="788" y="272" font-size="20" font-weight="800" fill="#141518" text-anchor="start" class="m">191 ms</text>
+<text x="788" y="292" font-size="13" font-weight="400" fill="#6E6C67" text-anchor="start">cargar el modelo</text>
+<text x="428" y="325" font-size="12.5" font-weight="400" fill="#6E6C67" text-anchor="start">Apple M5, 4 núcleos. Medido con /usr/bin/time -l.</text>
+</g></svg>

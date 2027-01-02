@@ -5,22 +5,32 @@
 # My-Voice
 
 **Dictado global en tiempo real y transcripción 100% local para macOS** · backend para Windows en fase experimental.
-Un solo motor **Rust INT4** ([TinyASR](https://github.com/dkaraush/tinyasr), 0 dependencias) impulsando una app nativa **Swift 6** en macOS (**2.5 MB**) y el crate experimental **`myvoice-win`** en Rust puro para Windows / [Dockito](https://github.com/jcv47/dockito) (**+~0.6 MB** estimados).
+Un solo motor **Rust INT4** ([TinyASR](https://github.com/dkaraush/tinyasr), 0 dependencias) impulsando una app nativa **Swift 6** en macOS (**2.8 MB**) y el crate experimental **`myvoice-win`** en Rust puro para Windows / [Dockito](https://github.com/jcv47/dockito) (**+~0.6 MB** estimados).
 Sin nube. Sin suscripciones. Sin telemetría.
 
 [![macOS 13+](https://img.shields.io/badge/macOS-13%2B_Apple_Silicon-16171A?style=flat-square&logo=apple&logoColor=F4F2ED)](MyVoice/)
 [![Windows 10/11](https://img.shields.io/badge/Windows_10%2F11-experimental_(Rust)-16171A?style=flat-square&logo=rust&logoColor=C8B89D)](MyVoiceWindows/DOCKITO_INTEGRATION.md)
 [![Swift 6](https://img.shields.io/badge/Swift-6_Strict_Concurrency-16171A?style=flat-square&logo=swift&logoColor=E84A27)](TinyASRSwift/)
-[![Binario](https://img.shields.io/badge/Peso-2.5_MB_Mac_%7C_%2B0.6_MB_Win-E84A27?style=flat-square)](docs/assets/architecture.svg)
+[![Binario](https://img.shields.io/badge/Peso-2.8_MB_Mac_%7C_%2B0.6_MB_Win-E84A27?style=flat-square)](docs/assets/architecture.svg)
 [![Modelo 35 MB](https://img.shields.io/badge/Modelo_INT4-35_MB-16171A?style=flat-square)](TinyASRSwift/)
 [![Apache-2.0](https://img.shields.io/badge/Licencia-Apache_2.0-16171A?style=flat-square)](LICENSE)
 
-[Instalación rápida](#instalación-rápida) · [macOS vs. Windows](#macos-vs-windows) · [Benchmarks reales](#benchmarks-reales-apple-m5) · [Comparativa](#comparativa-frente-a-alternativas) · [Atajos y UX](#diseñado-para-dictar-sin-fricción) · [SDKs (Swift 6 y Rust)](#usar-el-motor-en-tus-propias-apps) · [Pruebas](#pruebas-automatizadas)
+[Así se ve](#así-se-ve) · [Instalación rápida](#instalación-rápida) · [macOS vs. Windows](#macos-vs-windows) · [Benchmarks reales](#benchmarks-reales-apple-m5) · [Comparativa](#comparativa-frente-a-alternativas) · [Atajos y UX](#diseñado-para-dictar-sin-fricción) · [SDKs (Swift 6 y Rust)](#usar-el-motor-en-tus-propias-apps) · [Pruebas](#pruebas-automatizadas)
 
 <br />
 
 <img src="docs/assets/hero-banner.jpg" alt="My-Voice HUD flotante escuchando con 6 barras duales animadas y dictado local en tiempo real" width="920" />
 
+</div>
+
+---
+
+## Así se ve
+
+<div align="center">
+  <img src="docs/assets/capturas-barra.png" alt="La barra de My-Voice: escribiendo mientras hablas, en modo compacto, con el tema claro y avisando de que el micrófono no capta nada" width="980" />
+  <br /><br />
+  <img src="docs/assets/captura-archivos.png" alt="Ventana para transcribir audio o video con el texto de una nota de voz y los botones para guardarlo o copiarlo" width="980" />
 </div>
 
 ---
@@ -56,7 +66,7 @@ Genera `MyVoice/build/My-Voice-<versión>-arm64.dmg` (~41 MB) con los modelos de
 
 ### Windows 10/11 (crate Rust `myvoice-win` · experimental)
 
-> **Estado:** es una librería, no una app: no incluye ejecutable, ventana ni instalador. El código compila para `x86_64-pc-windows-msvc`, pero todavía no se ha validado en un equipo Windows real. La descarga de modelos la implementa quien integra el crate.
+> **Estado:** es una librería, no una app: no incluye ejecutable, ventana ni instalador. Compila y pasa sus pruebas en Windows Server 2025 (GitHub Actions), pero el micrófono, los atajos y el pegado todavía no se han probado a mano en un equipo real. La descarga de modelos la implementa quien integra el crate.
 
 Requiere **Rust (`edition = "2024"`)**. Usa exactamente **`windows = "0.62"`** (misma versión que [`jcv47/dockito`](https://github.com/jcv47/dockito)), sin `serde`, sin WebView y sin Electron.
 
@@ -81,7 +91,7 @@ Las cifras de Windows son **estimaciones**, no mediciones. Ambas versiones compa
 | Dimensión | **macOS (`MyVoice.app` + `TinyASRSwift`)** | **Windows (`myvoice-win` + `Dockito`)** |
 | --- | --- | --- |
 | **Stack** | Swift 6 + SwiftUI/AppKit + Rust (`CTinyASR.xcframework`) | **100% Rust (`edition 2024`)** + Win32 / WinRT (`windows 0.62`) |
-| **Peso del binario** | **2.5 MB** (`.app` completa ~4.2 MB con ícono Retina) | `+~0.6 MB` estimados dentro de `dockito.exe` |
+| **Peso del binario** | **2.8 MB** (`.app` completa ~4.5 MB con ícono Retina) | `+~0.6 MB` estimados dentro de `dockito.exe` |
 | **Modelos en disco** | ~35 MB en `~/Library/Application Support/TinyASR/models` | ~35 MB en `%LOCALAPPDATA%\TinyASR\models` (descarga a cargo del integrador) |
 | **RAM en reposo** | ~60–80 MB de *footprint* tras dictar: el modelo se libera a los 5 min, pero el sistema retiene parte de esa memoria | Sin medir (mismo auto-unload a los 5 min) |
 | **CPU / SIMD** | Apple Silicon **NEON** + Apple GCD P-cores (`63–113× RT`) | **x86_64 AVX2 / ARM64 NEON** · pool 4 hilos (sin medir) |
@@ -98,7 +108,7 @@ Las cifras de Windows son **estimaciones**, no mediciones. Ambas versiones compa
 Medidos localmente sobre **audios reales de WhatsApp** y un **video MP4 de una clase universitaria completa de 73 minutos (354.6 MB)**, comparando `TinyASRSwift` (4 P-cores vía Apple GCD) contra `Apple SFSpeechRecognizer` en el dispositivo.
 
 <div align="center">
-  <img src="docs/assets/benchmark-chart.svg" alt="Benchmark real en Apple M5: My-Voice TinyASRSwift vs Apple SFSpeechRecognizer y stress test de clase MP4 de 73 minutos" width="980" />
+  <img src="docs/assets/benchmark-chart.svg" alt="Cinco audios de WhatsApp: My-Voice tarda 5.3 s en total y Apple SFSpeechRecognizer 21.1 s. Un video MP4 de 73 minutos se transcribe en 1 min 7 s." width="980" />
 </div>
 
 <details>
@@ -125,7 +135,7 @@ Medidos localmente sobre **audios reales de WhatsApp** y un **video MP4 de una c
 
 ### 3. Huella del sistema
 
-- **Tamaño del binario:** `2.5 MB` en macOS (`MyVoice.app`) · `+~0.6 MB` al integrarse en Windows (`Dockito`)
+- **Tamaño del binario:** `2.8 MB` en macOS (`MyVoice.app`) · `+~0.6 MB` al integrarse en Windows (`Dockito`)
 - **Modelo cuantizado INT4 (`en-es-it-pt.tzf`):** `35 MB` (~42 MB con Silero VAD, `tinylid` y `tinypar`)
 - **Carga en frío del modelo:** `191 ms` · **Detección de idioma (`tinylid`):** `22 ms` carga / `72–134 ms` inferencia (5/5 aciertos)
 - **RAM en reposo:** el modelo se descarga tras 5 min de inactividad; el proceso conserva ~60–80 MB de *footprint* que el asignador de memoria no devuelve al sistema
@@ -142,7 +152,7 @@ Medidos localmente sobre **audios reales de WhatsApp** y un **video MP4 de una c
 | **Privacidad** | **100% local y offline** | Nube (envía tu audio) | Local (Whisper) | Híbrido / nube |
 | **Precio y licencia** | **Gratis · Apache-2.0** | Suscripción mensual | Freemium / licencia Pro | Incluido en SO |
 | **Peso del modelo** | **35 MB (INT4)** | Nube | 500 MB – 3 GB | Integrado |
-| **Tamaño del binario** | **2.5 MB Mac / +0.6 MB Win** | ~150+ MB | ~100–300 MB | Integrado |
+| **Tamaño del binario** | **2.8 MB Mac / +0.6 MB Win** | ~150+ MB | ~100–300 MB | Integrado |
 | **Transcripción en vivo** | **Streaming en tiempo real** | Sí (con latencia de red) | Batch al soltar (en la mayoría) | Sí (se corta en audios largos) |
 | **Audios largos (`1 h+`, `.opus`)** | **Sí · 65.7× RT** | No aplica / límites | Sí (más pesado en RAM/GPU) | Falla en `.opus` y corta > 1 min |
 | **Context Biasing (pantalla + diccionario)** | **Sí (AX / UIA + 500 chars)** | Sí (nube) | Limitado / prompts | No |
@@ -243,7 +253,7 @@ My-Voice/
 │   ├── Sources/TinyASRSwift/   # ModelStore, Model, Session, FileTranscriber, LanguageDetector, Formatter
 │   ├── Tests/                  # 6 pruebas Swift Testing
 │   └── scripts/                # build_xcframework.sh, install_shared_models.sh, run_tests.sh
-├── MyVoice/                    # App nativa macOS de barra de menú (~2.5 MB)
+├── MyVoice/                    # App nativa macOS de barra de menú (~2.8 MB)
 │   ├── Sources/MyVoiceCore/    # AudioCaptureEngine, MicrophoneCatalog, CaretContext, DictationCoordinator, Settings
 │   ├── Sources/MyVoiceApp/     # AppDelegate, GlobalHotKeyManager, DictationHUDPanel, FeedbackEngine, PreferencesView
 │   ├── Resources/AppIcon.icns  # Ícono nativo macOS (titanio anodizado + LED bermellón)
@@ -256,7 +266,7 @@ My-Voice/
 │   └── DOCKITO_INTEGRATION.md  # Guía paso a paso + adaptador `src/dock/voice.rs` para jcv47/dockito
 ├── scripts/                    # fetch_tinyasr.sh: versión fija del motor + SHA-256 de los modelos
 ├── .github/workflows/ci.yml    # Pruebas en macOS y Windows en cada pull request
-└── docs/assets/                # Logo, banner hero, gráfico de benchmarks y diagrama de arquitectura
+└── docs/assets/                # Logo, banner hero, capturas, gráfico de benchmarks y diagrama de arquitectura
 ```
 
 ---

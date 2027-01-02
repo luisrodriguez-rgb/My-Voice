@@ -1,6 +1,6 @@
 # MyVoice (macOS)
 
-App nativa ultra-ligera de **dictado global 100% offline para macOS** (barra de menú, Swift 6 + `TinyASRSwift`, **2.5 MB**).
+App nativa ultra-ligera de **dictado global 100% offline para macOS** (barra de menú, Swift 6 + `TinyASRSwift`, **2.8 MB**).
 
 ## Características clave
 
