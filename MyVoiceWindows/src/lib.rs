@@ -130,6 +130,8 @@ mod tests {
 
     #[test]
     fn engine_detects_silent_mic_and_clears_when_models_installed() {
+        // Hasta 30 s por espera: en un equipo cargado, abrir el modelo y procesar el audio tarda bastante más.
+        const WAIT_STEPS: u32 = 600;
         let store = ModelStore::shared();
         if !store.is_pack_installed("en-es-it-pt") {
             return;
@@ -164,7 +166,7 @@ mod tests {
         );
 
         engine.begin_session(VoiceConfig::default(), None);
-        for _ in 0..100 {
+        for _ in 0..WAIT_STEPS {
             if *is_listening.lock().unwrap() {
                 break;
             }
@@ -177,7 +179,7 @@ mod tests {
         for _ in 0..8 {
             engine.feed_audio(&silence, 0.0);
         }
-        for _ in 0..100 {
+        for _ in 0..WAIT_STEPS {
             if *saw_silent.lock().unwrap() {
                 break;
             }
@@ -187,7 +189,7 @@ mod tests {
         // Señal audible -> debe limpiar la alerta
         let voice = vec![0.08f32; 3_200];
         engine.feed_audio(&voice, compute_normalized_level(&voice));
-        for _ in 0..100 {
+        for _ in 0..WAIT_STEPS {
             if *cleared.lock().unwrap() {
                 break;
             }
@@ -195,7 +197,7 @@ mod tests {
         }
 
         engine.finish_session();
-        for _ in 0..100 {
+        for _ in 0..WAIT_STEPS {
             if *finished.lock().unwrap() {
                 break;
             }

@@ -8,7 +8,8 @@ echo "==> Building My-Voice (Swift 6, warnings as errors)"
 swift build -Xswiftc -warnings-as-errors
 
 echo "==> Running MyVoiceCoreTests"
-if [[ -d "/Library/Developer/CommandLineTools/Library/Developer/Frameworks/Testing.framework" ]]; then
+# Las Command Line Tools no exponen Testing.framework por defecto; Xcode sí, y mezclar ambos puede fallar.
+if [[ "$(xcode-select -p)" == "/Library/Developer/CommandLineTools" ]]; then
     swift test --no-parallel \
         -Xswiftc -F -Xswiftc /Library/Developer/CommandLineTools/Library/Developer/Frameworks \
         -Xlinker -F -Xlinker /Library/Developer/CommandLineTools/Library/Developer/Frameworks \

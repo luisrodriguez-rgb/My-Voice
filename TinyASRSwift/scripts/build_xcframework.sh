@@ -6,20 +6,9 @@ TINYASR_DIR="${1:-$ROOT_DIR/../tinyasr}"
 XCFRAMEWORK="$ROOT_DIR/Frameworks/CTinyASR.xcframework"
 SLICE="$XCFRAMEWORK/macos-arm64"
 
-if [[ ! -f "$TINYASR_DIR/Cargo.toml" ]]; then
-    echo "==> Cloning dkaraush/tinyasr (sparse checkout: code + en-es-it-pt + VAD/LID/tinypar)"
-    git clone --depth 1 --filter=blob:none --no-checkout https://github.com/dkaraush/tinyasr.git "$TINYASR_DIR"
-    (
-        cd "$TINYASR_DIR"
-        git sparse-checkout init --no-cone
-        git sparse-checkout set '/*' '!/models/*' \
-            '/models/en-es-it-pt.tzf.gz' \
-            '/models/silero_vad.onnx.gz' \
-            '/models/tinylid.bin.gz' \
-            '/models/tinypar.tpar.gz'
-        git checkout
-        gunzip -kf models/*.gz
-    )
+# Sin ruta propia se usa siempre la versión fijada, con los modelos verificados.
+if [[ $# -eq 0 ]]; then
+    "$ROOT_DIR/../scripts/fetch_tinyasr.sh" --models "$TINYASR_DIR"
 fi
 
 echo "==> Building libtinyasr.a (release, c-api) from $TINYASR_DIR"

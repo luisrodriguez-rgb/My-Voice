@@ -10,7 +10,7 @@ import TinyASRSwift
 /// Hardening details:
 /// - Creates a fresh `AVAudioEngine` per session and tears it down completely on `stop()`,
 ///   preventing stale CoreAudio graph errors after AirPods/Bluetooth switches or sleep/wake.
-/// - Reuses a pre-allocated output `AVAudioPCMBuffer` on `convertQueue` to avoid per-chunk heap churn.
+/// - Gives each session its own `PCMPipeline`, so stopping can drain the last words without racing a new session.
 /// - Supports Float32, Int16, and Int32 hardware formats (including Bluetooth HFP headsets).
 public final class AudioCaptureEngine: @unchecked Sendable {
     public struct Chunk: Sendable {
@@ -36,18 +36,20 @@ public final class AudioCaptureEngine: @unchecked Sendable {
         }
     }
 
+    private struct ActiveCapture: @unchecked Sendable {
+        let engine: AVAudioEngine
+        let pipeline: PCMPipeline
+
+        func tearDown() {
+            engine.inputNode.removeTap(onBus: 0)
+            engine.stop()
+            engine.reset()
+        }
+    }
+
     private let convertQueue = DispatchQueue(label: "com.myvoice.audio.convert", qos: .userInteractive)
     private let stateLock = NSLock()
-    private var engine: AVAudioEngine?
-    private var isRunning = false
-
-    // Accessed exclusively on `convertQueue`:
-    private var converter: AVAudioConverter?
-    private var targetFormat: AVAudioFormat?
-    private var reusableOutBuffer: AVAudioPCMBuffer?
-    // 1st-order ~80 Hz high-pass filter state (removes DC offset, fan/AC hum, and table/TV bass rumble).
-    private var hpPrevIn: Float = 0
-    private var hpPrevOut: Float = 0
+    private var active: ActiveCapture?
 
     public init() {}
 
@@ -57,7 +59,7 @@ public final class AudioCaptureEngine: @unchecked Sendable {
         preferredDeviceID: AudioDeviceID? = nil,
         onChunk: @escaping @Sendable (Chunk) -> Void
     ) throws {
-        let alreadyRunning = stateLock.withLock { isRunning }
+        let alreadyRunning = stateLock.withLock { active != nil }
         if alreadyRunning { return }
 
         let freshEngine = AVAudioEngine()
@@ -78,29 +80,8 @@ public final class AudioCaptureEngine: @unchecked Sendable {
         guard hwFormat.sampleRate > 0, hwFormat.channelCount > 0 else {
             throw CaptureError.invalidInputFormat
         }
-
-        guard let dstFormat = AVAudioFormat(
-            commonFormat: .pcmFormatFloat32,
-            sampleRate: Double(tinyASRSampleRate),
-            channels: 1,
-            interleaved: false
-        ) else {
+        guard let pipeline = PCMPipeline(inputFormat: hwFormat, onChunk: onChunk) else {
             throw CaptureError.converterCreationFailed
-        }
-
-        guard let audioConverter = AVAudioConverter(from: hwFormat, to: dstFormat) else {
-            throw CaptureError.converterCreationFailed
-        }
-
-        let initialOutCapacity = AVAudioFrameCount(max(4096, ceil(4096.0 * (dstFormat.sampleRate / hwFormat.sampleRate)) + 512))
-        let outBuf = AVAudioPCMBuffer(pcmFormat: dstFormat, frameCapacity: initialOutCapacity)
-
-        convertQueue.sync {
-            self.converter = audioConverter
-            self.targetFormat = dstFormat
-            self.reusableOutBuffer = outBuf
-            self.hpPrevIn = 0
-            self.hpPrevOut = 0
         }
 
         // ~42 ms buffers at 48 kHz give buttery 60 fps waveform responsiveness without overloading ASR.
@@ -111,18 +92,11 @@ public final class AudioCaptureEngine: @unchecked Sendable {
             let buffer: AVAudioPCMBuffer
         }
 
-        inputNode.installTap(onBus: 0, bufferSize: tapFrames, format: hwFormat) { [weak self] buffer, _ in
-            guard let self else { return }
+        inputNode.installTap(onBus: 0, bufferSize: tapFrames, format: hwFormat) { buffer, _ in
             guard let copied = Self.copyBuffer(buffer) else { return }
+            pipeline.noteBufferDuration(Double(copied.frameLength) / hwFormat.sampleRate)
             let owned = OwnedPCMBuffer(buffer: copied)
-            queue.async { [weak self] in
-                guard let self else { return }
-                let stillActive = self.stateLock.withLock { self.isRunning }
-                guard stillActive else { return }
-                guard let samples = self.convertTo16kMono(owned.buffer), !samples.isEmpty else { return }
-                let level = Self.computeNormalizedLevel(samples)
-                onChunk(Chunk(samples16k: samples, level: level))
-            }
+            queue.async { pipeline.process(owned.buffer) }
         }
 
         freshEngine.prepare()
@@ -131,101 +105,46 @@ public final class AudioCaptureEngine: @unchecked Sendable {
         } catch {
             inputNode.removeTap(onBus: 0)
             freshEngine.reset()
-            convertQueue.sync {
-                self.converter = nil
-                self.targetFormat = nil
-                self.reusableOutBuffer = nil
-            }
             throw CaptureError.engineStartFailed(error.localizedDescription)
         }
 
-        stateLock.withLock {
-            self.engine = freshEngine
-            self.isRunning = true
+        stateLock.withLock { active = ActiveCapture(engine: freshEngine, pipeline: pipeline) }
+    }
+
+    /// Stops immediately and discards audio that was not delivered yet (cancel / quit).
+    public func stop() {
+        guard let capture = takeActive() else { return }
+        capture.pipeline.discard()
+        capture.tearDown()
+    }
+
+    /// Stops without losing the last syllable: keeps listening just long enough for the microphone buffer
+    /// being filled right now to arrive, converts everything pending, and only then calls `completion`.
+    /// No chunk is delivered after `completion`, which runs on an internal queue.
+    public func finish(completion: @escaping @Sendable () -> Void) {
+        guard let capture = takeActive() else {
+            completion()
+            return
+        }
+        let queue = convertQueue
+        DispatchQueue.main.asyncAfter(deadline: .now() + capture.pipeline.tailSeconds) {
+            capture.tearDown()
+            queue.async {
+                capture.pipeline.flush()
+                completion()
+            }
         }
     }
 
-    public func stop() {
-        let activeEngine: AVAudioEngine? = stateLock.withLock {
-            guard isRunning else { return nil }
-            isRunning = false
-            let current = engine
-            engine = nil
-            return current
-        }
-        guard let activeEngine else { return }
-
-        activeEngine.inputNode.removeTap(onBus: 0)
-        activeEngine.stop()
-        activeEngine.reset()
-
-        // Release converter buffers asynchronously so stop() never stalls the main UI thread.
-        convertQueue.async { [weak self] in
-            guard let self else { return }
-            let restarted = self.stateLock.withLock { self.isRunning }
-            guard !restarted else { return }
-            self.converter = nil
-            self.targetFormat = nil
-            self.reusableOutBuffer = nil
+    private func takeActive() -> ActiveCapture? {
+        stateLock.withLock {
+            defer { active = nil }
+            return active
         }
     }
 
     deinit {
         stop()
-    }
-
-    private func convertTo16kMono(_ input: AVAudioPCMBuffer) -> [Float]? {
-        guard let converter, let targetFormat else { return nil }
-        let ratio = targetFormat.sampleRate / max(1.0, input.format.sampleRate)
-        let requiredCapacity = AVAudioFrameCount(max(512, ceil(Double(input.frameLength) * ratio) + 64))
-
-        if reusableOutBuffer == nil || (reusableOutBuffer?.frameCapacity ?? 0) < requiredCapacity {
-            reusableOutBuffer = AVAudioPCMBuffer(pcmFormat: targetFormat, frameCapacity: requiredCapacity)
-        }
-        guard let outBuffer = reusableOutBuffer else { return nil }
-        outBuffer.frameLength = 0
-
-        final class SingleShotInput: @unchecked Sendable {
-            let buffer: AVAudioPCMBuffer
-            var consumed = false
-            init(_ buffer: AVAudioPCMBuffer) { self.buffer = buffer }
-        }
-        let holder = SingleShotInput(input)
-
-        var error: NSError?
-        converter.convert(to: outBuffer, error: &error) { _, outStatus in
-            if holder.consumed {
-                outStatus.pointee = .noDataNow
-                return nil
-            }
-            holder.consumed = true
-            outStatus.pointee = .haveData
-            return holder.buffer
-        }
-
-        guard error == nil, outBuffer.frameLength > 0, let channel = outBuffer.floatChannelData?[0] else {
-            return nil
-        }
-        var samples = Array(UnsafeBufferPointer(start: channel, count: Int(outBuffer.frameLength)))
-        applyHighPass80Hz(&samples)
-        return samples
-    }
-
-    /// 1st-order high-pass filter (~80 Hz at 16 kHz, alpha ≈ 0.969) to strip DC offset and low-frequency rumble
-    /// without introducing latency or macOS VoiceProcessing audio ducking.
-    private func applyHighPass80Hz(_ samples: inout [Float]) {
-        let alpha: Float = 0.969
-        var prevIn = hpPrevIn
-        var prevOut = hpPrevOut
-        for i in 0..<samples.count {
-            let x = samples[i]
-            let y = alpha * (prevOut + x - prevIn)
-            samples[i] = y
-            prevIn = x
-            prevOut = y
-        }
-        hpPrevIn = prevIn
-        hpPrevOut = prevOut
     }
 
     private static func copyBuffer(_ src: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {

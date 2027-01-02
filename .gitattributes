@@ -1,0 +1,3 @@
+# Bash and checksum tools reject CRLF, which Git for Windows would otherwise add on checkout.
+*.sh text eol=lf
+*.sha256 text eol=lf

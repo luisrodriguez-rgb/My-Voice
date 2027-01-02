@@ -48,14 +48,28 @@ public final class DictationCoordinator: @unchecked Sendable {
     private let settingsStore: DictationSettingsStore
     private let workQueue = DispatchQueue(label: "com.myvoice.asr.worker", qos: .userInitiated)
     private let pendingLock = NSLock()
-    private var pendingSamples: [Float] = []
-    private var pendingPeakLevel: Float = 0
+    // Guarded by `pendingLock`:
+    private struct PendingAudio {
+        var samples: [Float] = []
+        var peakLevel: Float = 0
+
+        mutating func append(_ newSamples: [Float], level: Float) {
+            samples.append(contentsOf: newSamples)
+            peakLevel = max(peakLevel, level)
+        }
+    }
+    /// Audio waiting to be recognized, keyed by session. A session without an entry no longer accepts audio.
+    private var pendingAudio: [UInt64: PendingAudio] = [:]
+    private var newestSessionID: UInt64 = 0
     private var drainScheduled = false
+    private var lastAudioUptime: TimeInterval = 0
+
     private let maxTotalRecordingSeconds: Double = 600
 
     private var loadedModel: TinyASRModel?
     private var loadedPackName: String?
     private var activeSession: TinyASRSession?
+    private var activeSessionID: UInt64 = 0
     private var rotatedSegments: [String] = []
     private var activeSettings: DictationSettings
     private var activeLiveContext: LiveCaretContext?
@@ -67,7 +81,11 @@ public final class DictationCoordinator: @unchecked Sendable {
     private var lastEmittedText: String = ""
     private var lastEmitUptime: TimeInterval = 0
     private var safetyStopFired = false
+    private var listeningSinceUptime: TimeInterval = 0
+    private var watchdog: DispatchSourceTimer?
     private let silentWarningThresholdSeconds: Double = 3.2
+    /// The microphone delivers a buffer every ~0.1 s at most, so a gap this long means it is gone.
+    private let stalledAudioThresholdSeconds: Double = 2.0
     private let audibleLevelThreshold: Float = 0.025
 
     public init(
@@ -84,7 +102,11 @@ public final class DictationCoordinator: @unchecked Sendable {
         workQueue.async { [weak self] in
             guard let self else { return }
             do {
-                _ = try self.ensureModelLoaded(for: self.settingsStore.current)
+                let settings = self.settingsStore.current
+                _ = try self.ensureModelLoaded(for: settings)
+                if !self.isListening {
+                    self.scheduleIdleUnload(after: settings.idleUnloadSeconds)
+                }
                 completion?(.success(()))
             } catch {
                 completion?(.failure(error))
@@ -93,10 +115,19 @@ public final class DictationCoordinator: @unchecked Sendable {
     }
 
     /// Starts a live recognition session (loading the model if needed).
+    ///
+    /// Audio can be fed as soon as this returns: it is kept until the model is ready, so the first words
+    /// are not lost while it loads.
     public func beginSession(
         liveContext: LiveCaretContext? = nil,
         completion: @escaping @Sendable (Result<Void, Error>) -> Void
     ) {
+        let sessionID: UInt64 = pendingLock.withLock {
+            newestSessionID &+= 1
+            pendingAudio[newestSessionID] = PendingAudio()
+            lastAudioUptime = ProcessInfo.processInfo.systemUptime
+            return newestSessionID
+        }
         workQueue.async { [weak self] in
             guard let self else { return }
             self.cancelIdleUnload()
@@ -111,8 +142,8 @@ public final class DictationCoordinator: @unchecked Sendable {
                 let model = try self.ensureModelLoaded(for: settings)
                 let session = try self.makeSession(model: model, settings: settings, liveContext: liveContext)
                 self.activeSession = session
+                self.activeSessionID = sessionID
                 self.rotatedSegments.removeAll(keepingCapacity: true)
-                self.clearPendingAudio()
                 self.totalElapsedSeconds = 0
                 self.hasDetectedAudioSignal = false
                 self.lastEmittedSilenceFlag = false
@@ -120,10 +151,14 @@ public final class DictationCoordinator: @unchecked Sendable {
                 self.lastEmitUptime = 0
                 self.safetyStopFired = false
                 self.isListening = true
+                self.startWatchdog()
                 self.emit(DictationSnapshot(phase: .listening, liveText: "", audioLevel: 0, language: session.language, elapsedSeconds: 0, isMicrophoneSilent: false))
                 completion(.success(()))
+                self.drainPendingAudio()
             } catch {
                 self.isListening = false
+                self.stopWatchdog()
+                self.discardPendingAudio(for: sessionID)
                 self.emit(DictationSnapshot(phase: .error(error.localizedDescription), language: settings.language))
                 completion(.failure(error))
             }
@@ -136,8 +171,8 @@ public final class DictationCoordinator: @unchecked Sendable {
     public func feedAudio(_ samples16k: [Float], level: Float) {
         guard !samples16k.isEmpty else { return }
         let shouldSchedule: Bool = pendingLock.withLock {
-            pendingSamples.append(contentsOf: samples16k)
-            pendingPeakLevel = max(pendingPeakLevel, level)
+            guard pendingAudio[newestSessionID]?.append(samples16k, level: level) != nil else { return false }
+            lastAudioUptime = ProcessInfo.processInfo.systemUptime
             if drainScheduled {
                 return false
             }
@@ -153,29 +188,21 @@ public final class DictationCoordinator: @unchecked Sendable {
 
     private func drainPendingAudio() {
         while true {
-            let batch: ([Float], Float)? = pendingLock.withLock {
-                if pendingSamples.isEmpty {
+            let batch: PendingAudio? = pendingLock.withLock {
+                guard isListening, let pending = pendingAudio[activeSessionID], !pending.samples.isEmpty else {
                     drainScheduled = false
                     return nil
                 }
-                let samples = pendingSamples
-                let peak = pendingPeakLevel
-                pendingSamples.removeAll(keepingCapacity: true)
-                pendingPeakLevel = 0
-                return (samples, peak)
+                pendingAudio[activeSessionID] = PendingAudio()
+                return pending
             }
-            guard let (samples16k, level) = batch else { return }
-            guard isListening, let session = activeSession else { continue }
-            processAudioBatch(samples16k, level: level, session: session)
+            guard let batch, let session = activeSession else { return }
+            processAudioBatch(batch.samples, level: batch.peakLevel, session: session)
         }
     }
 
-    private func clearPendingAudio() {
-        pendingLock.withLock {
-            pendingSamples.removeAll(keepingCapacity: true)
-            pendingPeakLevel = 0
-            drainScheduled = false
-        }
+    private func discardPendingAudio(for sessionID: UInt64) {
+        pendingLock.withLock { pendingAudio[sessionID] = nil }
     }
 
     private func processAudioBatch(_ samples16k: [Float], level: Float, session: TinyASRSession) {
@@ -216,9 +243,9 @@ public final class DictationCoordinator: @unchecked Sendable {
         if level >= audibleLevelThreshold || !combined.isEmpty {
             hasDetectedAudioSignal = true
         }
-        let micAppearsSilent = !hasDetectedAudioSignal && totalElapsedSeconds >= silentWarningThresholdSeconds
-
         let now = ProcessInfo.processInfo.systemUptime
+        let micAppearsSilent = microphoneAppearsSilent(at: now)
+
         if combined != lastEmittedText || micAppearsSilent != lastEmittedSilenceFlag || (now - lastEmitUptime) >= 0.045 {
             lastEmittedText = combined
             lastEmittedSilenceFlag = micAppearsSilent
@@ -233,10 +260,64 @@ public final class DictationCoordinator: @unchecked Sendable {
             ))
         }
 
-        if totalElapsedSeconds >= maxTotalRecordingSeconds && !safetyStopFired {
-            safetyStopFired = true
-            onSafetyLimitReached?()
+        enforceSafetyLimit(at: now)
+    }
+
+    // MARK: - Microphone Watchdog
+
+    /// Received audio can run ahead of the clock (buffered while loading) and stops entirely if the
+    /// microphone is unplugged, so time-based limits use whichever is further along.
+    private func elapsedSeconds(at now: TimeInterval) -> Double {
+        max(totalElapsedSeconds, now - listeningSinceUptime)
+    }
+
+    private func microphoneAppearsSilent(at now: TimeInterval) -> Bool {
+        let lastAudio = pendingLock.withLock { lastAudioUptime }
+        if hasDetectedAudioSignal {
+            return now - lastAudio >= stalledAudioThresholdSeconds
         }
+        return elapsedSeconds(at: now) >= silentWarningThresholdSeconds
+    }
+
+    private func enforceSafetyLimit(at now: TimeInterval) {
+        guard elapsedSeconds(at: now) >= maxTotalRecordingSeconds, !safetyStopFired else { return }
+        safetyStopFired = true
+        onSafetyLimitReached?()
+    }
+
+    /// `processAudioBatch` only runs while audio arrives; this covers a microphone that delivers nothing.
+    private func startWatchdog() {
+        stopWatchdog()
+        listeningSinceUptime = ProcessInfo.processInfo.systemUptime
+        let timer = DispatchSource.makeTimerSource(queue: workQueue)
+        timer.schedule(deadline: .now() + 0.5, repeating: 0.5, leeway: .milliseconds(100))
+        timer.setEventHandler { [weak self] in self?.checkMicrophone() }
+        watchdog = timer
+        timer.resume()
+    }
+
+    private func stopWatchdog() {
+        watchdog?.cancel()
+        watchdog = nil
+    }
+
+    private func checkMicrophone() {
+        guard isListening else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        let silent = microphoneAppearsSilent(at: now)
+        if silent != lastEmittedSilenceFlag {
+            lastEmittedSilenceFlag = silent
+            lastEmitUptime = now
+            emit(DictationSnapshot(
+                phase: .listening,
+                liveText: combinedLiveText(),
+                audioLevel: 0,
+                language: activeSession?.language ?? activeSettings.language,
+                elapsedSeconds: totalElapsedSeconds,
+                isMicrophoneSilent: silent
+            ))
+        }
+        enforceSafetyLimit(at: now)
     }
 
     /// Finishes the active session and returns the final transcript string.
@@ -254,6 +335,8 @@ public final class DictationCoordinator: @unchecked Sendable {
             self.drainPendingAudio()
             let activeForFinish = self.activeSession ?? session
             self.isListening = false
+            self.stopWatchdog()
+            self.discardPendingAudio(for: self.activeSessionID)
             self.emit(DictationSnapshot(
                 phase: .finalizing,
                 liveText: self.combinedLiveText(),
@@ -273,22 +356,22 @@ public final class DictationCoordinator: @unchecked Sendable {
             self.activeSession = nil
             self.rotatedSegments.removeAll(keepingCapacity: true)
             self.emit(DictationSnapshot(phase: .idle, liveText: "", audioLevel: 0, language: self.activeSettings.language, elapsedSeconds: 0))
-            self.scheduleIdleUnload()
+            self.scheduleIdleUnload(after: self.activeSettings.idleUnloadSeconds)
             completion(finalText)
         }
     }
 
     /// Aborts the current session without emitting text.
     public func cancelSession() {
-        clearPendingAudio()
+        pendingLock.withLock { pendingAudio[newestSessionID] = nil }
         workQueue.async { [weak self] in
             guard let self else { return }
             self.isListening = false
+            self.stopWatchdog()
             self.activeSession = nil
             self.rotatedSegments.removeAll(keepingCapacity: true)
-            self.clearPendingAudio()
             self.emit(DictationSnapshot(phase: .idle, liveText: "", audioLevel: 0, language: self.activeSettings.language, elapsedSeconds: 0))
-            self.scheduleIdleUnload()
+            self.scheduleIdleUnload(after: self.activeSettings.idleUnloadSeconds)
         }
     }
 
@@ -348,9 +431,8 @@ public final class DictationCoordinator: @unchecked Sendable {
         idleTimer = nil
     }
 
-    private func scheduleIdleUnload() {
+    private func scheduleIdleUnload(after timeout: Double) {
         cancelIdleUnload()
-        let timeout = activeSettings.idleUnloadSeconds
         guard timeout > 0 else { return }
         let item = DispatchWorkItem { [weak self] in
             guard let self, !self.isListening else { return }
