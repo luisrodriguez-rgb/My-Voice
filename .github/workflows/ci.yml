@@ -29,9 +29,17 @@ jobs:
       - name: Install verified models
         run: ./TinyASRSwift/scripts/install_shared_models.sh
       - name: Test TinyASRSwift
-        run: ./TinyASRSwift/scripts/run_tests.sh
+        shell: bash # With pipefail: a failed test still fails the step.
+        run: ./TinyASRSwift/scripts/run_tests.sh 2>&1 | tee -a "$RUNNER_TEMP/tests.log"
       - name: Test MyVoice
-        run: ./MyVoice/scripts/run_tests.sh
+        shell: bash # With pipefail: a failed test still fails the step.
+        run: ./MyVoice/scripts/run_tests.sh 2>&1 | tee -a "$RUNNER_TEMP/tests.log"
+      - name: Show why the tests failed
+        if: failure()
+        run: |
+          touch "$RUNNER_TEMP/tests.log"
+          reasons="$(grep -E '✘|error:|↳' "$RUNNER_TEMP/tests.log" | cut -c1-500 | head -40 || true)"
+          echo "::error title=Failed tests::${reasons//$'\n'/%0A}"
       - name: Bundle and sign (ad hoc)
         run: ./MyVoice/scripts/bundle_app.sh
 
