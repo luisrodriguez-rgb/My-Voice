@@ -192,55 +192,23 @@ struct DictationCoreTests {
     }
 
     @Test("DictationCoordinator flags silent microphone after 3.2s and clears once audio arrives")
-    func silentMicrophoneDetection() async throws {
+    func silentMicrophoneDetection() async {
         guard (try? TinyASRModelStore.shared.resolvePack(named: "en-es-it-pt")) != nil else { return }
 
-        let suiteName = "com.myvoice.tests.silent.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let (coordinator, snapshots) = makeTestCoordinator()
+        coordinator.beginSession { _ in }
 
-        let settingsStore = DictationSettingsStore(defaults: defaults, key: "settings")
-        let coordinator = DictationCoordinator(modelStore: .shared, settingsStore: settingsStore)
-
-        final class FlagRecorder: @unchecked Sendable {
-            private let lock = NSLock()
-            var sawSilent = false
-            var clearedAfterVoice = false
-            func record(_ snap: DictationSnapshot) {
-                lock.withLock {
-                    if snap.isMicrophoneSilent {
-                        sawSilent = true
-                    } else if sawSilent && snap.phase == .listening {
-                        clearedAfterVoice = true
-                    }
-                }
-            }
-        }
-        let recorder = FlagRecorder()
-        coordinator.onSnapshot = { snap in recorder.record(snap) }
-
-        let started: Result<Void, Error> = await withCheckedContinuation { cont in
-            coordinator.beginSession { res in cont.resume(returning: res) }
-        }
-        try started.get()
-
-        // Feed 3.6 seconds of pure silence (level = 0) -> should trigger `isMicrophoneSilent = true`.
+        // 4 seconds of pure silence (level = 0) -> should trigger `isMicrophoneSilent = true`.
         let silenceChunk = [Float](repeating: 0, count: tinyASRSampleRate / 2) // 0.5 s
         for _ in 0..<8 {
             coordinator.feedAudio(silenceChunk, level: 0)
         }
-        try await Task.sleep(nanoseconds: 150_000_000)
+        #expect(await snapshots.wait { $0.last?.isMicrophoneSilent == true })
 
-        // Now feed an audible signal -> should clear `isMicrophoneSilent = false`.
+        // An audible signal -> should clear it.
         let audibleChunk = [Float](repeating: 0.08, count: tinyASRSampleRate / 5)
         coordinator.feedAudio(audibleChunk, level: AudioCaptureEngine.computeNormalizedLevel(audibleChunk))
-        try await Task.sleep(nanoseconds: 150_000_000)
-
-        let _: String = await withCheckedContinuation { cont in
-            coordinator.finishSession { text in cont.resume(returning: text) }
-        }
-
-        #expect(recorder.sawSilent == true)
-        #expect(recorder.clearedAfterVoice == true)
+        #expect(await snapshots.wait { $0.last?.isMicrophoneSilent == false && $0.last?.phase == .listening })
+        _ = await finishSession(coordinator)
     }
 }
