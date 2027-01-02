@@ -8,6 +8,10 @@
 Un solo motor **Rust INT4** ([TinyASR](https://github.com/dkaraush/tinyasr), 0 dependencias) impulsando una app nativa **Swift 6** en macOS (**2.8 MB**) y el crate experimental **`myvoice-win`** en Rust puro para Windows / [Dockito](https://github.com/jcv47/dockito) (**+~0.6 MB** estimados).
 Sin nube. Sin suscripciones. Sin telemetría.
 
+[![Descargar para Mac](https://img.shields.io/badge/Descargar_para_Mac-E84A27?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/luisrodriguez-rgb/My-Voice/releases/latest)
+
+Gratis · 41 MB · Mac con chip M1 o posterior y macOS 13+
+
 [![macOS 13+](https://img.shields.io/badge/macOS-13%2B_Apple_Silicon-16171A?style=flat-square&logo=apple&logoColor=F4F2ED)](MyVoice/)
 [![Windows 10/11](https://img.shields.io/badge/Windows_10%2F11-experimental_(Rust)-16171A?style=flat-square&logo=rust&logoColor=C8B89D)](MyVoiceWindows/DOCKITO_INTEGRATION.md)
 [![Swift 6](https://img.shields.io/badge/Swift-6_Strict_Concurrency-16171A?style=flat-square&logo=swift&logoColor=E84A27)](TinyASRSwift/)
@@ -37,7 +41,15 @@ Sin nube. Sin suscripciones. Sin telemetría.
 
 ## Instalación rápida
 
-### macOS (Apple Silicon, macOS 13+)
+### Descargar la app para Mac
+
+1. Descarga el `.dmg` de la [última versión](https://github.com/luisrodriguez-rgb/My-Voice/releases/latest), ábrelo y arrastra **MyVoice** a **Applications**.
+2. Ábrela. La primera vez macOS la bloquea, porque no está verificada por Apple: ve a **Ajustes del Sistema → Privacidad y seguridad** y pulsa **Abrir igualmente**.
+3. Da permiso a **Micrófono** y **Accesibilidad**. Pulsa **`⌘ + ⌘`**, habla y vuelve a pulsar **`⌘ + ⌘`**.
+
+Los modelos de voz vienen dentro, así que funciona sin internet desde el principio.
+
+### Compilar en macOS (Apple Silicon, macOS 13+)
 
 Requiere **Swift 6** (Xcode o Command Line Tools) y **Rust (`cargo`)** solo para la primera compilación de `libtinyasr.a`.
 
