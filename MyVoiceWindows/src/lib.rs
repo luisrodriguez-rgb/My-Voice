@@ -79,7 +79,8 @@ mod tests {
             input.push(v);
             input.push(v);
         }
-        let out = rs.push_interleaved_f32(&input);
+        let mut out = rs.push_interleaved_f32(&input);
+        out.extend(rs.flush());
         assert!((out.len() as isize - 1600).abs() <= 2, "got {} samples", out.len());
 
         let lvl = compute_normalized_level(&out);
@@ -207,5 +208,71 @@ mod tests {
         assert!(*saw_silent.lock().unwrap(), "expected silent mic alert after >3.2s");
         assert!(*cleared.lock().unwrap(), "expected alert to clear once audio arrived");
         assert!(*finished.lock().unwrap(), "expected final transcript callback");
+    }
+
+    /// Motor con los modelos instalados que guarda cada snapshot, o `None` si no hay modelos.
+    fn engine_with_snapshots() -> Option<(VoiceEngine, Arc<Mutex<Vec<VoiceSnapshot>>>, Arc<Mutex<usize>>)> {
+        let store = ModelStore::shared();
+        if !store.is_pack_installed("en-es-it-pt") {
+            return None;
+        }
+        let snapshots = Arc::new(Mutex::new(Vec::new()));
+        let finals = Arc::new(Mutex::new(0));
+        let (s, f) = (Arc::clone(&snapshots), Arc::clone(&finals));
+        let engine = VoiceEngine::start(
+            store,
+            Arc::new(move |snap| s.lock().unwrap().push(snap)),
+            Arc::new(move |_| *f.lock().unwrap() += 1),
+            None,
+        );
+        Some((engine, snapshots, finals))
+    }
+
+    fn wait_until(what: &str, condition: impl Fn() -> bool) {
+        for _ in 0..600 {
+            if condition() {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        panic!("no ocurrió: {what}");
+    }
+
+    #[test]
+    fn audio_sent_while_the_model_loads_is_kept_and_sessions_do_not_mix() {
+        let Some((engine, snapshots, finals)) = engine_with_snapshots() else { return };
+        let second = vec![0.0f32; 16_000];
+
+        engine.feed_audio(&second, 0.0); // Antes de empezar: se ignora.
+        engine.begin_session(VoiceConfig::default(), None);
+        engine.feed_audio(&second, 0.0);
+        engine.finish_session();
+        engine.begin_session(VoiceConfig::default(), None);
+        engine.feed_audio(&second, 0.0);
+        engine.feed_audio(&second, 0.0);
+        engine.finish_session();
+        wait_until("terminar ambos dictados", || *finals.lock().unwrap() == 2);
+
+        let durations: Vec<f64> = snapshots
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|s| s.phase == VoicePhase::Finalizing)
+            .map(|s| s.elapsed_secs)
+            .collect();
+        assert_eq!(durations, [1.0, 2.0]);
+    }
+
+    #[test]
+    fn a_microphone_that_delivers_nothing_or_is_unplugged_raises_the_alert() {
+        let Some((engine, snapshots, _)) = engine_with_snapshots() else { return };
+        let last_silent = || snapshots.lock().unwrap().last().is_some_and(|s| s.is_microphone_silent);
+
+        engine.begin_session(VoiceConfig::default(), None);
+        wait_until("avisar sin recibir audio", last_silent);
+        engine.feed_audio(&[0.08; 3_200], 0.5);
+        wait_until("quitar el aviso al llegar voz", || !last_silent());
+        wait_until("avisar al desconectar el micrófono", last_silent);
+        engine.cancel_session();
     }
 }

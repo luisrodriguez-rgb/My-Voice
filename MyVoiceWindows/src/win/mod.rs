@@ -8,7 +8,7 @@ pub mod insert;
 pub mod sound;
 
 pub use audio::{AudioCaptureHandle, InputDevice, list_input_devices, start_wasapi_capture};
-pub use context::capture_frontmost_context;
+pub use context::{capture_dictation_context, capture_frontmost_context};
 pub use hotkey::{HotkeyAction, HotkeyHookHandle, install_global_hook};
 pub use insert::{DeliveryOutcome, deliver_text_to_cursor};
 pub use sound::WinSoundPlayer;

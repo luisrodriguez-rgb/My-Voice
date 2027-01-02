@@ -3,7 +3,7 @@
 //! - Texto anterior al cursor vía `UI Automation` (`IUIAutomation`), omitiendo siempre
 //!   campos de contraseña (`CurrentIsPassword == true`).
 
-use crate::text::LiveCaretContext;
+use crate::{config::VoiceConfig, text::LiveCaretContext};
 use windows::{
     Win32::{
         System::Com::*,
@@ -11,6 +11,20 @@ use windows::{
     },
     core::*,
 };
+
+/// Captura el contexto para un dictado que empieza. Con `use_live_window_context` desactivado no lee el título
+/// y del campo activo solo conserva el último carácter, para decidir el espacio inicial.
+pub fn capture_dictation_context(config: &VoiceConfig) -> LiveCaretContext {
+    if config.use_live_window_context {
+        capture_frontmost_context(500)
+    } else {
+        LiveCaretContext {
+            window_title: None,
+            text_before_caret: None,
+            char_before_caret: focused_text_before_caret(2).and_then(|s| s.chars().last()),
+        }
+    }
+}
 
 /// Captura el título de la ventana activa y hasta `max_chars` previos al cursor (sin contraseñas).
 pub fn capture_frontmost_context(max_chars: usize) -> LiveCaretContext {
